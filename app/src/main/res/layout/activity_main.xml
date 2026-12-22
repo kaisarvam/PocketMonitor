@@ -152,6 +152,11 @@
 
                 <TextView
                     android:id="@+id/info"
+                android:background="@drawable/bg_badge"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
@@ -482,6 +487,11 @@
 
             <LinearLayout
                 android:id="@+id/zoom"
+                android:background="@drawable/bg_float"
+                android:paddingStart="4dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -504,6 +514,11 @@
 
             <TextView
                 android:id="@+id/cleanInfo"
+                android:background="@drawable/bg_badge"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"

@@ -44,8 +44,13 @@ public final class Joystick extends View {
     @Override protected void onDraw(Canvas canvas) {
         float centre = getWidth() / 2f;
         float knob = centre * 0.35f;
-        paint.setColor(0x66000000);
+        paint.setColor(0xE6000000); // nearly solid, so the stick never gets lost in the picture
         canvas.drawCircle(centre, centre, centre, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(centre * 0.02f);
+        paint.setColor(0x80FFFFFF);
+        canvas.drawCircle(centre, centre, centre * 0.99f, paint);
+        paint.setStyle(Paint.Style.FILL);
         if (vertical) {
             paint.setColor(0xFFFFFFFF);
             paint.setTextAlign(Paint.Align.CENTER);
@@ -53,7 +58,7 @@ public final class Joystick extends View {
             canvas.drawText("+", centre, centre * 0.32f, paint);
             canvas.drawText("−", centre, centre * 1.88f, paint);
         }
-        paint.setColor(held ? 0xFFFFFFFF : 0xAAFFFFFF);
+        paint.setColor(held ? 0xFFFFFFFF : 0xE6FFFFFF);
         canvas.drawCircle(centre + x * (centre - knob), centre - y * (centre - knob), knob, paint);
     }
 

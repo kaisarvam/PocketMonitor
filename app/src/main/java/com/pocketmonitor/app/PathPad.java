@@ -70,7 +70,7 @@ public final class PathPad extends View {
         float w = getWidth();
         float h = getHeight();
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0x88000000);
+        paint.setColor(0xE6000000);
         canvas.drawRoundRect(0, 0, w, h, 14 * d, 14 * d, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1 * d);

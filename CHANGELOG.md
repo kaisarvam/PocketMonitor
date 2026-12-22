@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Clean view that keeps the movement and zoom controls, a saved camera with one-tap connect, and a keep-screen-on option
 
 ### Changed
+- On-screen buttons, sticks and the zoom row are nearly solid, so they stand out from the picture
 - The path pad now covers only the range the gimbal can be sent to
 - Redrawn connection screen, control panels and LUT list, with aligned top bars
 
