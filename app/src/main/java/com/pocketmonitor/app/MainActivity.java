@@ -813,6 +813,15 @@ public class MainActivity extends Activity
             line.append(String.format(Locale.ROOT, "● REC %02d:%02d   ",
                     camera.elapsedSeconds / 60, camera.elapsedSeconds % 60));
         }
+        // What the camera is exposing with right now, whether it chose the values or you did.
+        if (camera.isoIndex > 0) {
+            line.append("ISO ").append(CameraSettings.isoLabel(camera.isoIndex)).append("   ");
+        } else if (camera.iso > 0) {
+            line.append("ISO ").append(camera.iso).append("   ");
+        }
+        if (camera.shutter > 0) {
+            line.append("1/").append(camera.shutter).append("   ");
+        }
         if (camera.colorMode == 0x3C) {
             line.append("HDR   ");
         }

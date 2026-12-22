@@ -11,6 +11,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Downloads that keep running with a progress notification
 - Edit and Export menus, per-clip edits, grade presets and copy/paste of an edit
 - Monitor aids: thirds grid, level, histogram, zebra, focus peaking and false colour
+- The current ISO and shutter speed in the top bar
 - Clean view that keeps the movement and zoom controls, a saved camera with one-tap connect, and a keep-screen-on option
 
 ### Changed
