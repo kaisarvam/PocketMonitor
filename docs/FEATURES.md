@@ -10,9 +10,14 @@ Checked on an Osmo Pocket 4 Pro with a Xiaomi Mi Pad 6.
 | Shooting mode switching and photo capture | Partly confirmed |
 | HDR in Photo mode | Not implemented |
 | Gimbal joysticks, recentre, gauges, basic paths | Confirmed |
+| Gentle, eased gimbal and zoom movement | Confirmed on a stationary camera; not yet while filming |
+| Joystick stops short of the ends of the gimbal's travel | Confirmed |
+| Drawn path traced along its line; Loop retraces it | Confirmed |
+| Camera's own turn or zoom during a special move | Partly confirmed |
+| Top bar ISO, shutter and LUT name; clean view | Confirmed |
 | Special moves guide (ten animated tutorials) | Confirmed |
-| Path looping, fixed durations, end-stop margins | Untested |
-| Path pad limited to the usable gimbal range | Screen confirmed; margins not measured on the gimbal |
+| Fixed path durations | Untested |
+| Path pad limited to the usable gimbal range | Confirmed |
 | Face suggestions | Confirmed |
 | Subject tracking | Untested end to end |
 | Gallery, playback, photo viewer | Confirmed |

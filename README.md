@@ -18,12 +18,22 @@ Android 10 or newer, ARM devices.
 
 - Bluetooth pairing, then live view over the camera's own Wi-Fi with auto-reconnect
 - Record control, exposure, white balance, colour mode, format, zoom and shooting modes
-- Gimbal joystick, recentre, position gauges and drawn motion paths
-- Special moves: ten animated, step-by-step gimbal move tutorials with one-tap camera setup
+- Top bar with ISO, shutter speed, applied LUT, battery and free space
+- Gimbal joystick, one-tap centre front or back, and position gauges
+- Slow, eased gimbal and zoom movement, kept inside the gimbal's travel
+- Drawn motion paths: the gimbal traces your line, and Loop retraces it on the way back
+- Special moves: ten animated, step-by-step tutorials with one-tap camera setup; where a move needs
+  it, the camera turns or zooms by itself while you walk
 - Face suggestions and subject tracking
-- Gallery with playback, favorites, multi-select, download, share and delete
+- Clean view that keeps the movement and zoom controls on screen
+- Gallery with playback, favorites, multi-select, download, share and delete; downloads continue in
+  the background with a notification
 - Monitor aids: thirds grid, level, histogram, zebra, focus peaking and false colour
 - LUT preview, built-in looks, `.cube` import and layered colour grading, saved as a new copy
+- Per-clip edits, grade presets, and copy and paste of an edit
+
+The top-bar LUT name, special moves and the gentler gimbal and zoom movement are newer than the
+0.1.1 release: build from `main` to get them until the next release.
 
 See [docs/FEATURES.md](docs/FEATURES.md) for what has been confirmed on real hardware.
 
