@@ -265,7 +265,10 @@ public class MainActivity extends Activity
         };
         lutChip = controls.addChip("LUT", R.drawable.ic_lut, v -> lutPanel.open());
         lutPanel = new LutPanel(this, surface, new LutStore(this),
-                () -> lutChip.setActivated(lutPanel.active()));
+                () -> {
+                    lutChip.setActivated(lutPanel.active());
+                    showInfo();
+                });
         lutPanel.apply();
         Button aids = controls.addChip("Monitor", R.drawable.ic_tune, v -> AssistPanel.show(this, this::applyAids));
         aids.setActivated(AssistPanel.anyAid(this));
@@ -491,6 +494,7 @@ public class MainActivity extends Activity
         closeDatalink();
         wifi.leave();
         recording = false;
+        reported = null;
         info.setText("");
         showLive(false);
         controls.update(new CameraStatus());
@@ -808,6 +812,19 @@ public class MainActivity extends Activity
         record.setActivated(recording);
         record.setContentDescription(CameraSettings.isPhoto(shootingMode) ? "Take photo"
                 : recording ? "Stop recording" : "Record");
+        reported = camera;
+        showInfo();
+    }
+
+    /** The camera's last report, kept so the status line can be redrawn when the LUT changes. */
+    private CameraStatus reported;
+
+    /** The status line at the top: recording time, exposure, LUT, battery and card space. */
+    private void showInfo() {
+        CameraStatus camera = reported;
+        if (camera == null) {
+            return;
+        }
         StringBuilder line = new StringBuilder();
         if (camera.recording && !CameraSettings.isPhoto(camera.shootingMode)) {
             line.append(String.format(Locale.ROOT, "● REC %02d:%02d   ",
@@ -822,6 +839,10 @@ public class MainActivity extends Activity
         if (camera.shutter > 0) {
             line.append("1/").append(camera.shutter).append("   ");
         }
+        String lut = lutPanel == null ? null : lutPanel.appliedName();
+        if (lut != null) {
+            line.append("LUT ").append(lut).append("   ");
+        }
         if (camera.colorMode == 0x3C) {
             line.append("HDR   ");
         }
@@ -832,6 +853,11 @@ public class MainActivity extends Activity
             line.append(String.format(Locale.ROOT, "SD %.0f GB free", camera.storageFreeMb / 1024f));
         }
         android.text.SpannableString text = new android.text.SpannableString(line);
+        if (lut != null) {
+            int start = line.indexOf("LUT " + lut);
+            text.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFC83D), start, start + 4 + lut.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         if (camera.recording && !CameraSettings.isPhoto(camera.shootingMode)) {
             int end = line.indexOf("   ");
             text.setSpan(new android.text.style.ForegroundColorSpan(0xFFFF5252), 0, end,

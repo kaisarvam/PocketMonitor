@@ -2,6 +2,11 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- The name of the applied LUT in the top bar
+
 ## [0.1.1] - 2026-12-22
 
 ### Added

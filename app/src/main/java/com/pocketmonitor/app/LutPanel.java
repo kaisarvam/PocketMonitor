@@ -57,6 +57,20 @@ final class LutPanel {
         return store.on() && !key.isEmpty() && store.exists(key) && (!key.startsWith(LutStore.DJI) || dlog2);
     }
 
+    /** A short name for the look on the picture, or null when the picture is shown as it comes. */
+    String appliedName() {
+        if (!active() || store.strength() == 0) {
+            return null;
+        }
+        String key = store.selected();
+        String name = LutStore.label(key);
+        if (key.startsWith(LutStore.DJI)) {
+            name = name.endsWith("vivid") ? "DJI vivid" : "DJI Rec.709";
+        }
+        // The top bar also holds the exposure, battery and card space, so a long file name is cut.
+        return name.length() <= 18 ? name : name.substring(0, 17).trim() + "\u2026";
+    }
+
     /** DJI's official LUTs are offered, and applied, only while the camera is in D-Log2. */
     void colorMode(int mode) {
         boolean now = mode == 0x41 || mode == 0x17; // D-Log2 or D-Log
