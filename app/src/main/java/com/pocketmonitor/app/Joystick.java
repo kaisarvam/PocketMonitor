@@ -1,0 +1,126 @@
+package com.pocketmonitor.app;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.AttributeSet;
+import android.view.MotionEvent;
+import android.view.View;
+
+/** An on-screen stick. Reports while held, and reports the centre once it is let go. */
+public final class Joystick extends View {
+    public interface Listener {
+        /** Both in -1..1; x is right, y is up. */
+        void onStick(float x, float y);
+    }
+
+    private static final long REPEAT_MS = 50;
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable repeat = this::report;
+    private Listener listener;
+    private float x;
+    private float y;
+    private boolean held;
+    private boolean vertical;
+
+    public Joystick(Context context, AttributeSet attributes) {
+        super(context, attributes);
+    }
+
+    public void setListener(Listener listener) {
+        this.listener = listener;
+    }
+
+    /** Only up and down, marked + and −. */
+    public void setVertical() {
+        vertical = true;
+        invalidate();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        float centre = getWidth() / 2f;
+        float knob = centre * 0.35f;
+        paint.setColor(0x66000000);
+        canvas.drawCircle(centre, centre, centre, paint);
+        if (vertical) {
+            paint.setColor(0xFFFFFFFF);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(centre * 0.28f);
+            canvas.drawText("+", centre, centre * 0.32f, paint);
+            canvas.drawText("−", centre, centre * 1.88f, paint);
+        }
+        paint.setColor(held ? 0xFFFFFFFF : 0xAAFFFFFF);
+        canvas.drawCircle(centre + x * (centre - knob), centre - y * (centre - knob), knob, paint);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_MOVE:
+                float radius = getWidth() / 2f;
+                float dx = (event.getX() - radius) / radius;
+                float dy = (radius - event.getY()) / radius;
+                float length = (float) Math.hypot(dx, dy);
+                if (length > 1) {
+                    dx /= length;
+                    dy /= length;
+                }
+                x = vertical ? 0 : dx;
+                y = dy;
+                if (!held) {
+                    held = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    report();
+                }
+                invalidate();
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                release();
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /** Losing the screen must never leave the gimbal moving. */
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) {
+            release();
+        }
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        release();
+        super.onDetachedFromWindow();
+    }
+
+    private void release() {
+        if (!held) {
+            return;
+        }
+        held = false;
+        x = 0;
+        y = 0;
+        handler.removeCallbacks(repeat);
+        if (listener != null) {
+            listener.onStick(0, 0);
+        }
+        invalidate();
+    }
+
+    private void report() {
+        if (!held) {
+            return;
+        }
+        if (listener != null) {
+            listener.onStick(x, y);
+        }
+        handler.postDelayed(repeat, REPEAT_MS);
+    }
+}

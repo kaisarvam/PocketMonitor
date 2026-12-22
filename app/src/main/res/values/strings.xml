@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Pocket Monitor</string>
+    <string name="scan">Scan for cameras</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="idle">Turn the camera on, then tap Scan.</string>
+    <string name="scanning">Scanning… tap a camera to pair.</string>
+    <string name="need_permission">Allow Nearby devices to find the camera.</string>
+    <string name="bluetooth_off">Turn Bluetooth on, then tap Scan.</string>
+    <string name="record">Record</string>
+    <string name="stop_recording">Stop</string>
+</resources>

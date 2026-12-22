@@ -1,0 +1,79 @@
+# Pocket Monitor
+
+[![Build](https://github.com/kaisarvam/PocketMonitor/actions/workflows/build.yml/badge.svg)](https://github.com/kaisarvam/PocketMonitor/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/kaisarvam/PocketMonitor)](https://github.com/kaisarvam/PocketMonitor/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+
+An Android monitor and remote for the DJI Osmo Pocket 4 Pro, written in plain Java: live view,
+camera and gimbal control, a media gallery, and colour grading with LUTs.
+
+> This is an independent project. It is not affiliated with or endorsed by DJI.
+
+## Download
+
+Get the latest APK from [Releases](https://github.com/kaisarvam/PocketMonitor/releases/latest).
+Android 10 or newer, ARM devices.
+
+## Features
+
+- Bluetooth pairing, then live view over the camera's own Wi-Fi with auto-reconnect
+- Record control, exposure, white balance, colour mode, format, zoom and shooting modes
+- Gimbal joystick, recentre, position gauges and drawn motion paths
+- Face suggestions and subject tracking
+- Gallery with playback, download and share
+- LUT preview, built-in looks, `.cube` import and layered colour grading, saved as a new copy
+
+See [docs/FEATURES.md](docs/FEATURES.md) for what has been confirmed on real hardware.
+
+## Getting started
+
+1. Install the APK and allow Bluetooth (nearby devices).
+2. Turn the camera on, open the app and tap **Scan for cameras**.
+3. Pick your camera, tap **Approve** on its screen, and allow the Wi-Fi connection.
+
+For manual exposure and D-Log modes, switch PRO on at the camera first.
+
+### D-Log2 LUTs
+
+DJI's official LUT files are not included. To use the D-Log2 looks, download the Pocket 4P
+LUTs from DJI and add them in the app with **Import .cube**, keeping their original file names.
+
+## Build
+
+You need JDK 17 and the Android SDK (platform 36).
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+```
+
+On Windows use `.\gradlew.bat`. The APK is written to `app/build/outputs/apk/debug/`.
+
+## Project layout
+
+| Path (under `app/src/main/java/com/pocketmonitor/app`) | Contents |
+| --- | --- |
+| `.` | Screens and on-screen controls |
+| `ble` | Bluetooth scan and pairing |
+| `net` | Camera Wi-Fi and data link |
+| `protocol` | Camera message encoding and parsing |
+| `video` | Decoding, LUTs, grading and export |
+
+## Known limitations
+
+- Tested with one camera (Osmo Pocket 4 Pro) and one tablet (Xiaomi Mi Pad 6).
+- Relaunching can open a second screen that cannot find the camera. Force-stop the app and reopen it.
+- A Wi-Fi drop returns to the connection screen.
+
+## Privacy
+
+Face detection runs on the device with Google ML Kit, which sends usage diagnostics to Google.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits and licence
+
+A Java rewrite of [OpenPocketCine](https://github.com/erik-sutton95/OpenPocketCine) and parts of
+[OpenCine](https://github.com/erik-sutton95/OpenCine) by Erik Sutton and contributors.
+Licensed under [Apache 2.0](LICENSE). See [NOTICE](NOTICE).

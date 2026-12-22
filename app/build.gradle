@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.pocketmonitor.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.pocketmonitor.app'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+
+        // Android phones and tablets only; emulator processors would add tens of MB.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+    }
+
+    buildTypes {
+        release {
+            // Signed with this computer's Android debug key so it installs over a development build.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// DJI's LUT files are DJI's to distribute, so release builds (the ones published) leave them out.
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        variant.androidResources.ignoreAssetsPatterns.add('*.cube')
+    }
+}
+
+dependencies {
+    // On-device face finding, model included in the app.
+    implementation 'com.google.mlkit:face-detection:16.1.7'
+    // Re-encodes a downloaded clip with a colour lookup table applied (Save with LUT).
+    implementation 'androidx.media3:media3-transformer:1.5.1'
+    implementation 'androidx.media3:media3-effect:1.5.1'
+    implementation 'androidx.media3:media3-common:1.5.1'
+    testImplementation 'junit:junit:4.13.2'
+}

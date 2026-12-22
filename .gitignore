@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+
+# DJI official LUTs: DJI files, not ours to redistribute. Download from DJI and place here.
+app/src/main/assets/luts/dji/*.cube
+*.apk
+*.jks
+*.keystore
+.idea/
+
+# Local working notes
+docs/REQUIREMENTS.md
+docs/LUT_PLAN.md
