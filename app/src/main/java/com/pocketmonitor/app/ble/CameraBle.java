@@ -173,7 +173,8 @@ public final class CameraBle {
     @SuppressWarnings("deprecation")
     private boolean writeCharacteristic(BluetoothGattCharacteristic c, byte[] value, int type) {
         if (Build.VERSION.SDK_INT >= 33) {
-            return gatt.writeCharacteristic(c, value, type) == 0;
+            return gatt.writeCharacteristic(c, value, type)
+                    == android.bluetooth.BluetoothStatusCodes.SUCCESS;
         }
         c.setWriteType(type);
         c.setValue(value);
@@ -203,7 +204,8 @@ public final class CameraBle {
         }
         byte[] enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
         if (Build.VERSION.SDK_INT >= 33) {
-            return gatt.writeDescriptor(descriptor, enable) == 0;
+            return gatt.writeDescriptor(descriptor, enable)
+                    == android.bluetooth.BluetoothStatusCodes.SUCCESS;
         }
         descriptor.setValue(enable);
         return gatt.writeDescriptor(descriptor);

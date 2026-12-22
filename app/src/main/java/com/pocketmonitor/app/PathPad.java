@@ -76,21 +76,6 @@ public final class PathPad extends View {
         paint.setStrokeWidth(1 * d);
         paint.setColor(0x44FFFFFF);
         canvas.drawRoundRect(0.5f * d, 0.5f * d, w - 0.5f * d, h - 0.5f * d, 14 * d, 14 * d, paint);
-        // The strip near each mechanical stop cannot be drawn on: the gimbal would press on its stop and stutter.
-        float sx0 = PathFollower.safeX0() * w;
-        float sx1 = PathFollower.safeX1() * w;
-        float sy0 = (1 - PathFollower.safeY1()) * h;
-        float sy1 = (1 - PathFollower.safeY0()) * h;
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0x66FF5252);
-        canvas.drawRect(0, 0, sx0, h, paint);
-        canvas.drawRect(sx1, 0, w, h, paint);
-        canvas.drawRect(sx0, 0, sx1, sy0, paint);
-        canvas.drawRect(sx0, sy1, sx1, h, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(0x99FF8A80);
-        paint.setStrokeWidth(1 * d);
-        canvas.drawRect(sx0, sy0, sx1, sy1, paint);
         paint.setColor(0x33FFFFFF);
         canvas.drawLine(PathFollower.xOf(0) * w, 8 * d, PathFollower.xOf(0) * w, h - 16 * d, paint);
         canvas.drawLine(PathFollower.xOf(180) * w, 8 * d, PathFollower.xOf(180) * w, h - 16 * d, paint);

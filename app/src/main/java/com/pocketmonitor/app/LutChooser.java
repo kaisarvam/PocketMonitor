@@ -47,6 +47,11 @@ final class LutChooser {
     private final Button[] tabs = new Button[3];
     private TextView hint;
     private boolean photo;
+    /** A small frame of the file being edited; each look is shown on it. Null shows names only. */
+    static android.graphics.Bitmap frame;
+    private android.graphics.Bitmap picture;
+    private final java.util.Map<String, android.graphics.Bitmap> samples = new java.util.HashMap<>();
+    private java.util.concurrent.ExecutorService painter;
 
     private LutChooser(Context context, LutStore store, boolean allowOff, Chosen chosen) {
         this.context = context;
@@ -65,6 +70,9 @@ final class LutChooser {
             boolean allowOff, String currentKey, int strength, boolean photo, Chosen chosen) {
         LutChooser chooser = new LutChooser(context, store, allowOff, chosen);
         chooser.photo = photo;
+        chooser.picture = frame == null ? null
+                : android.graphics.Bitmap.createScaledBitmap(frame, 128, Math.max(1, 128 * frame.getHeight() / frame.getWidth()), true);
+        frame = null;
         if (photo) {
             source = NORMAL;
         }
@@ -111,6 +119,7 @@ final class LutChooser {
         hint.setPadding(dp(4), dp(4), dp(4), 0);
         box.addView(hint);
 
+        painter = java.util.concurrent.Executors.newSingleThreadExecutor();
         list = new LinearLayout(context);
         list.setOrientation(LinearLayout.VERTICAL);
         box.addView(list);
@@ -141,7 +150,7 @@ final class LutChooser {
         CameraControls.present(new AlertDialog.Builder(context)
                 .setView(scroll)
                 .setPositiveButton(confirm, (d, w) -> chosen.chosen(key, strength, source))
-                .setNegativeButton("Cancel", null));
+                .setNegativeButton("Cancel", null), () -> painter.shutdownNow());
     }
 
     /** Switching the recorded colour mode keeps the same look, applied the way that mode needs. */
@@ -212,14 +221,68 @@ final class LutChooser {
 
     private View row(String rowKey, String name) {
         boolean on = rowKey == null ? key == null : rowKey.equals(key);
-        TextView t = text((on ? "\u2713  " : "     ") + name, 14, on);
+        TextView t = text(name, 14, on);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setMinHeight(dp(38));
         t.setOnClickListener(v -> {
             key = rowKey;
             fill();
         });
-        return t;
+        LinearLayout line = new LinearLayout(context);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        // The tick has its own column, so long names wrap under themselves.
+        TextView mark = text(on ? "\u2713" : "", 16, true);
+        line.addView(mark, new LinearLayout.LayoutParams(dp(20), LinearLayout.LayoutParams.WRAP_CONTENT));
+        android.widget.ImageView sample = new android.widget.ImageView(context);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(78), dp(44));
+        size.setMargins(0, dp(2), dp(8), dp(2));
+        sample.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        if (picture != null) {
+            line.addView(sample, size);
+            paint(rowKey, sample);
+        }
+        line.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        line.setOnClickListener(v -> t.performClick());
+        return line;
+    }
+
+    private void paint(String rowKey, android.widget.ImageView into) {
+        if (rowKey == null) {
+            into.setImageBitmap(picture);
+            return;
+        }
+        android.graphics.Bitmap ready = samples.get(rowKey);
+        if (ready != null) {
+            into.setImageBitmap(ready);
+            return;
+        }
+        painter.execute(() -> {
+            try {
+                com.pocketmonitor.app.video.CubeLut lut = store.loadAt(rowKey, 100);
+                int w = picture.getWidth();
+                int h = picture.getHeight();
+                int[] pixels = new int[w * h];
+                picture.getPixels(pixels, 0, w, 0, 0, w, h);
+                float[] rgb = new float[3];
+                for (int i = 0; i < pixels.length; i++) {
+                    int c = pixels[i];
+                    rgb[0] = (c >> 16 & 0xFF) / 255f;
+                    rgb[1] = (c >> 8 & 0xFF) / 255f;
+                    rgb[2] = (c & 0xFF) / 255f;
+                    lut.apply(rgb);
+                    pixels[i] = 0xFF000000 | Math.round(rgb[0] * 255) << 16 | Math.round(rgb[1] * 255) << 8
+                            | Math.round(rgb[2] * 255);
+                }
+                android.graphics.Bitmap made = android.graphics.Bitmap.createBitmap(pixels, w, h,
+                        android.graphics.Bitmap.Config.ARGB_8888);
+                into.post(() -> {
+                    samples.put(rowKey, made);
+                    into.setImageBitmap(made);
+                });
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("PocketLut", "no sample for " + rowKey, e);
+            }
+        });
     }
 
     private TextView section(String label) {

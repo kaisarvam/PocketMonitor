@@ -4,40 +4,91 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
 
-    <LinearLayout
-        android:id="@+id/setup" xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp">
-
-    <TextView
-        android:id="@+id/status"
+    <ScrollView
+        android:id="@+id/setup"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingBottom="12dp"
-        android:text="@string/idle"
-        android:textIsSelectable="true"
-        android:textSize="16sp" />
+        android:layout_height="match_parent"
+        android:background="#FF101014"
+        android:fillViewport="true">
 
-    <Button
-        android:id="@+id/scan"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/scan" />
+        <LinearLayout
+            android:layout_width="520dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
 
-    <Button
-        android:id="@+id/disconnect"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/disconnect" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/app_name"
+                android:textColor="#FFFFFFFF"
+                android:textSize="28sp"
+                android:textStyle="bold" />
 
-    <ListView
-        android:id="@+id/cameras"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-</LinearLayout>
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:paddingBottom="12dp"
+                android:text="@string/idle"
+                android:textColor="#FFFFFFFF"
+                android:textIsSelectable="true"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/steps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingMultiplier="1.3"
+                android:paddingBottom="12dp"
+                android:textColor="#B3FFFFFF"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:baselineAligned="false">
+
+                <Button
+                    android:id="@+id/scan"
+                    android:layout_marginStart="0dp"
+                    style="@style/Chip"
+                    android:layout_height="48dp"
+                    android:text="@string/scan" />
+
+                <Button
+                    android:id="@+id/disconnect"
+                    style="@style/Chip"
+                    android:layout_height="48dp"
+                    android:text="@string/disconnect"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/forget"
+                    style="@style/Chip"
+                    android:layout_height="48dp"
+                    android:text="@string/forget"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <ListView
+                android:id="@+id/cameras"
+                android:layout_width="match_parent"
+                android:layout_height="200dp"
+                android:layout_marginTop="8dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/tips"
+                android:textColor="#80FFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </ScrollView>
     <FrameLayout
         android:id="@+id/live"
         android:layout_width="match_parent"
@@ -57,13 +108,21 @@
             android:layout_height="match_parent"
             android:layout_gravity="center" />
 
+        <com.pocketmonitor.app.MonitorOverlay
+            android:id="@+id/monitor"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+
         <LinearLayout
+            android:id="@+id/topBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top"
             android:background="@drawable/bg_bar_top"
             android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:baselineAligned="false"
             android:paddingStart="16dp"
             android:paddingTop="10dp"
             android:paddingEnd="16dp"
@@ -81,13 +140,15 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:baselineAligned="false">
 
                 <LinearLayout
                     android:id="@+id/strip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
+                    android:orientation="horizontal"
+                    android:baselineAligned="false" />
 
                 <TextView
                     android:id="@+id/info"
@@ -103,6 +164,11 @@
             </LinearLayout>
 
             <Button
+                android:id="@+id/cleanOn"
+                style="@style/Chip"
+                android:text="Clean view" />
+
+            <Button
                 android:id="@+id/openGallery"
                 style="@style/Chip"
                 android:drawableStart="@drawable/ic_gallery"
@@ -111,17 +177,21 @@
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="210dp"
+            android:id="@+id/gauges"
+            android:background="@drawable/bg_float"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:layout_width="240dp"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
-            android:layout_marginStart="24dp"
+            android:layout_marginStart="96dp"
             android:layout_marginBottom="200dp"
             android:orientation="vertical">
 
             <com.pocketmonitor.app.GimbalBar
                 android:id="@+id/panBar"
                 android:layout_width="match_parent"
-                android:layout_height="31dp" />
+                android:layout_height="34dp" />
 
             <com.pocketmonitor.app.GimbalBar
                 android:id="@+id/tiltBar"
@@ -136,18 +206,21 @@
 
         <ScrollView
             android:id="@+id/modes"
+            android:background="@drawable/bg_float"
             android:layout_width="120dp"
-            android:layout_height="230dp"
+            android:layout_height="wrap_content"
             android:layout_gravity="top|end"
             android:layout_marginTop="74dp"
-            android:layout_marginEnd="10dp" />
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:layout_marginEnd="22dp" />
 
         <Button
             android:id="@+id/record"
             android:layout_width="84dp"
             android:layout_height="84dp"
             android:layout_gravity="center_vertical|end"
-            android:layout_marginEnd="28dp"
+            android:layout_marginEnd="40dp"
             android:background="@drawable/bg_shutter"
             android:contentDescription="Record"
             android:stateListAnimator="@null" />
@@ -157,7 +230,7 @@
             android:layout_width="170dp"
             android:layout_height="170dp"
             android:layout_gravity="bottom|end"
-            android:layout_marginEnd="24dp"
+            android:layout_marginEnd="22dp"
             android:layout_marginBottom="24dp" />
 
         <LinearLayout
@@ -180,7 +253,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:baselineAligned="false">
 
                 <Button
                     android:id="@+id/pathPlay"
@@ -249,7 +323,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:baselineAligned="false">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -309,9 +384,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_marginEnd="24dp"
+            android:layout_marginEnd="22dp"
             android:layout_marginBottom="204dp"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:baselineAligned="false">
 
             <Button
                 android:id="@+id/drawPath"
@@ -366,22 +442,24 @@
             android:layout_width="170dp"
             android:layout_height="170dp"
             android:layout_gravity="bottom|start"
-            android:layout_marginStart="24dp"
+            android:layout_marginStart="22dp"
             android:layout_marginBottom="24dp" />
 
         <View
+            android:id="@+id/bottomShade"
             android:layout_width="match_parent"
             android:layout_height="100dp"
             android:layout_gravity="bottom"
             android:background="@drawable/bg_bar_bottom" />
 
         <ScrollView
+            android:id="@+id/rail"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
             android:layout_marginStart="20dp"
             android:layout_marginTop="56dp"
-            android:layout_marginBottom="288dp"
+            android:layout_marginBottom="200dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -392,6 +470,7 @@
         </ScrollView>
 
         <LinearLayout
+            android:id="@+id/zoomBox"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
@@ -406,9 +485,38 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal" />
+                android:orientation="horizontal"
+                android:baselineAligned="false" />
 
 
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/cleanBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:baselineAligned="false"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/cleanInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:shadowColor="#000000"
+                android:shadowRadius="4"
+                android:textColor="#FFFFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/cleanOff"
+                style="@style/Chip"
+                android:text="Show controls" />
         </LinearLayout>
 
         <FrameLayout
@@ -421,10 +529,10 @@
                 android:id="@+id/trackScrim"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="#66000000" />
+                android:background="#00000000" />
 
             <LinearLayout
-                android:layout_width="400dp"
+                android:layout_width="320dp"
                 android:layout_height="match_parent"
                 android:layout_gravity="end"
                 android:layout_margin="12dp"
@@ -502,26 +610,29 @@
                 android:textColor="#FFFFFF"
                 android:textSize="18sp" />
 
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/galleryPager"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom"
-                android:layout_marginBottom="24dp"
-                android:gravity="center"
-                android:orientation="horizontal"
+                android:layout_height="match_parent"
                 android:visibility="gone">
 
                 <Button
                     android:id="@+id/galleryPrev"
                     style="@style/Chip"
-                    android:text="◀  Previous" />
+                    android:layout_height="56dp"
+                    android:layout_gravity="center_vertical|start"
+                    android:contentDescription="Previous"
+                    android:text="◀" />
 
                 <TextView
                     android:id="@+id/galleryCount"
-                    android:layout_width="96dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
+                    android:layout_gravity="top|start"
+                    android:layout_marginStart="112dp"
+                    android:layout_marginTop="24dp"
+                    android:shadowColor="#000000"
+                    android:shadowRadius="4"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -529,16 +640,20 @@
                 <Button
                     android:id="@+id/galleryNext"
                     style="@style/Chip"
-                    android:text="Next  ▶" />
-            </LinearLayout>
+                    android:layout_height="56dp"
+                    android:layout_gravity="center_vertical|end"
+                    android:contentDescription="Next"
+                    android:text="▶" />
+            </FrameLayout>
 
             <LinearLayout
                 android:id="@+id/galleryActions"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|end"
-                android:layout_margin="12dp"
+                android:layout_margin="16dp"
                 android:orientation="horizontal"
+                android:baselineAligned="false"
                 android:visibility="gone">
 
                 <Button
@@ -554,45 +669,161 @@
                     android:visibility="gone" />
 
                 <Button
-                    android:id="@+id/galleryGrade"
+                    android:id="@+id/galleryFavorite"
                     style="@style/Chip"
-                    android:text="Grade"
-                    android:visibility="gone" />
+                    android:text="☆"
+                    android:textSize="18sp" />
 
                 <Button
-                    android:id="@+id/galleryPreviewLut"
+                    android:id="@+id/galleryDelete"
                     style="@style/Chip"
-                    android:text="Preview LUT"
-                    android:visibility="gone" />
+                    android:text="Delete" />
 
                 <Button
-                    android:id="@+id/galleryCancelLut"
+                    android:id="@+id/galleryEdit"
                     style="@style/Chip"
-                    android:text="Cancel saving"
-                    android:visibility="gone" />
+                    android:text="Edit ▾" />
 
                 <Button
-                    android:id="@+id/galleryLut"
+                    android:id="@+id/galleryExport"
                     style="@style/Chip"
-                    android:text="Save with LUT" />
-
-                <Button
-                    android:id="@+id/gallerySave"
-                    style="@style/Chip"
-                    android:text="⬇  Download" />
-
-                <Button
-                    android:id="@+id/galleryShare"
-                    style="@style/Chip"
-                    android:text="Share" />
+                    android:text="Export ▾" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/galleryBack"
+                style="@style/Chip"
+                android:layout_margin="16dp"
+                android:text="Live view" />
+
+            <LinearLayout
+                android:id="@+id/galleryFilters"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_margin="12dp"
-                android:text="Live view" />
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal"
+                android:baselineAligned="false">
+
+                <Button
+                    android:id="@+id/filterAll"
+                    style="@style/Chip"
+                    android:text="All" />
+
+                <Button
+                    android:id="@+id/filterVideos"
+                    style="@style/Chip"
+                    android:text="Videos" />
+
+                <Button
+                    android:id="@+id/filterPhotos"
+                    style="@style/Chip"
+                    android:text="Photos" />
+
+                <Button
+                    android:id="@+id/filterFavorites"
+                    style="@style/Chip"
+                    android:text="★ Favorites" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/gallerySelection"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_margin="16dp"
+                android:orientation="horizontal"
+                android:baselineAligned="false"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/selectionSave"
+                    style="@style/Chip" />
+
+                <Button
+                    android:id="@+id/selectionFavorite"
+                    style="@style/Chip"
+                    android:text="★ Favorite" />
+
+                <Button
+                    android:id="@+id/selectionDelete"
+                    style="@style/Chip"
+                    android:text="Delete" />
+
+                <Button
+                    android:id="@+id/selectionCancel"
+                    style="@style/Chip"
+                    android:text="Cancel selection" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/galleryTransfer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="68dp"
+                android:background="@drawable/bg_sheet"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:baselineAligned="false"
+                android:padding="8dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/transferText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxWidth="420dp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/transferCancel"
+                    style="@style/Chip"
+                    android:text="Cancel" />
+            </LinearLayout>
         </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/banner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_sheet"
+            android:clickable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="20dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/bannerText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal"
+                android:baselineAligned="false">
+
+                <Button
+                    android:id="@+id/retryNow"
+                    style="@style/Chip"
+                    android:text="Retry now" />
+
+                <Button
+                    android:id="@+id/giveUp"
+                    style="@style/Chip"
+                    android:text="Disconnect" />
+            </LinearLayout>
+        </LinearLayout>
     </FrameLayout>
 </FrameLayout>

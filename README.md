@@ -20,7 +20,8 @@ Android 10 or newer, ARM devices.
 - Record control, exposure, white balance, colour mode, format, zoom and shooting modes
 - Gimbal joystick, recentre, position gauges and drawn motion paths
 - Face suggestions and subject tracking
-- Gallery with playback, download and share
+- Gallery with playback, favorites, multi-select, download, share and delete
+- Monitor aids: thirds grid, level, histogram, zebra, focus peaking and false colour
 - LUT preview, built-in looks, `.cube` import and layered colour grading, saved as a new copy
 
 See [docs/FEATURES.md](docs/FEATURES.md) for what has been confirmed on real hardware.
@@ -28,7 +29,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for what has been confirmed on real har
 ## Getting started
 
 1. Install the APK and allow Bluetooth (nearby devices).
-2. Turn the camera on, open the app and tap **Scan for cameras**.
+2. Turn the camera on, open the app and tap **Scan for cameras**. After the first time, the button connects to the saved camera.
 3. Pick your camera, tap **Approve** on its screen, and allow the Wi-Fi connection.
 
 For manual exposure and D-Log modes, switch PRO on at the camera first.
@@ -61,8 +62,8 @@ On Windows use `.\gradlew.bat`. The APK is written to `app/build/outputs/apk/deb
 ## Known limitations
 
 - Tested with one camera (Osmo Pocket 4 Pro) and one tablet (Xiaomi Mi Pad 6).
-- Relaunching can open a second screen that cannot find the camera. Force-stop the app and reopen it.
-- A Wi-Fi drop returns to the connection screen.
+- Laid out and checked on a tablet; phone screens have not been checked.
+- Favorites are kept in the app, not written to the camera.
 
 ## Privacy
 

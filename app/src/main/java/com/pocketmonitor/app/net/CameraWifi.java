@@ -36,6 +36,11 @@ public final class CameraWifi {
     }
 
     public void join(String ssid, String password) {
+        join(ssid, password, TIMEOUT_MS);
+    }
+
+    /** {@code timeoutMs} is shorter when rejoining, so a camera that is off is noticed sooner. */
+    public void join(String ssid, String password, int timeoutMs) {
         leave();
         NetworkRequest request = new NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -59,7 +64,7 @@ public final class CameraWifi {
             }
         };
         Log.i(TAG, "requesting camera network");
-        connectivity.requestNetwork(request, callback, TIMEOUT_MS);
+        connectivity.requestNetwork(request, callback, timeoutMs);
     }
 
     /** Releasing the request disconnects from the camera. */

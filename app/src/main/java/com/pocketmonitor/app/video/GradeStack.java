@@ -118,6 +118,23 @@ public final class GradeStack {
         return lut;
     }
 
+    /** Swaps in saved layers; undo goes back to what was there. */
+    void replace(Layer[] next, int nextActive) {
+        checkpoint();
+        layers.clear();
+        layers.addAll(java.util.Arrays.asList(next));
+        active = Math.max(0, Math.min(nextActive, layers.size() - 1));
+    }
+
+    /** Back to one empty layer with no history, for the next file. */
+    public void clear() {
+        layers.clear();
+        layers.add(new Layer(new Grade(), true));
+        active = 0;
+        undo.clear();
+        redo.clear();
+    }
+
     /** An independent copy for a worker thread. */
     public GradeStack copy() {
         GradeStack s = new GradeStack();

@@ -24,7 +24,6 @@ import android.widget.TextView;
 import com.pocketmonitor.app.ble.CameraBle;
 import com.pocketmonitor.app.net.CameraDatalink;
 import com.pocketmonitor.app.net.CameraWifi;
-import com.pocketmonitor.app.protocol.BleAdvert;
 import com.pocketmonitor.app.protocol.CameraStatus;
 import com.pocketmonitor.app.protocol.CameraSettings;
 import com.pocketmonitor.app.protocol.Commands;
@@ -50,7 +49,18 @@ public class MainActivity extends Activity
     private static final long KEEPALIVE_MS = 1_000;
     private static final long RETRY_MS = 5_000;
     private static final int MAX_RETRIES = 3;
+    private static final int REJOIN_TIMEOUT_MS = 20_000;
+    private static final long ATTEMPT_LIMIT_MS = 60_000;
+    private static final long NEXT_ATTEMPT_MS = 3_000;
     private int retries;
+    private String password;
+    /** The live view has been up and the operator has not asked to leave it. */
+    private boolean linked;
+    private boolean reconnecting;
+    private int attempt;
+    /** Waiting for the camera's Wi-Fi details over Bluetooth. */
+    private boolean pairing;
+    private MonitorOverlay monitor;
     private Runnable retry;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -99,7 +109,7 @@ public class MainActivity extends Activity
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         status = findViewById(R.id.status);
-        names = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        names = new ArrayAdapter<>(this, R.layout.camera_row);
         ListView list = findViewById(R.id.cameras);
         list.setAdapter(names);
         list.setOnItemClickListener((parent, view, position, id) -> connect(position));
@@ -108,6 +118,23 @@ public class MainActivity extends Activity
             disconnect();
             status.setText(R.string.idle);
         });
+        findViewById(R.id.forget).setOnClickListener(v -> {
+            getPreferences(MODE_PRIVATE).edit().remove("last_camera").remove("last_name").apply();
+            disconnect();
+            status.setText(R.string.idle);
+            showSaved();
+        });
+        findViewById(R.id.retryNow).setOnClickListener(v -> {
+            handler.removeCallbacks(reconnect);
+            handler.post(reconnect);
+        });
+        findViewById(R.id.giveUp).setOnClickListener(v -> {
+            disconnect();
+            status.setText(R.string.idle);
+        });
+        monitor = findViewById(R.id.monitor);
+        findViewById(R.id.cleanOn).setOnClickListener(v -> clean(true));
+        findViewById(R.id.cleanOff).setOnClickListener(v -> clean(false));
         ble = new CameraBle(this, this);
         wifi = new CameraWifi(this, this);
         info = findViewById(R.id.info);
@@ -129,6 +156,8 @@ public class MainActivity extends Activity
         findViewById(R.id.drawPath).setOnClickListener(v -> {
             paths.toggle();
             v.setActivated(paths.isOpen());
+            // The pad sits where the tool rail is, so the rail steps aside while drawing.
+            findViewById(R.id.rail).setVisibility(paths.isOpen() ? View.GONE : View.VISIBLE);
         });
         findViewById(R.id.lookFront).setOnClickListener(v -> centerGimbal(false));
         findViewById(R.id.lookBack).setOnClickListener(v -> centerGimbal(true));
@@ -238,6 +267,14 @@ public class MainActivity extends Activity
         lutPanel = new LutPanel(this, surface, new LutStore(this),
                 () -> lutChip.setActivated(lutPanel.active()));
         lutPanel.apply();
+        Button aids = controls.addChip("Monitor", R.drawable.ic_tune, v -> AssistPanel.show(this, this::applyAids));
+        aids.setActivated(AssistPanel.anyAid(this));
+        monitorChip = aids;
+        applyAids();
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
         surface.setListener(available -> {
             if (available) {
                 startVideo();
@@ -252,21 +289,74 @@ public class MainActivity extends Activity
                     }
                 });
         // Reconnect to the camera used last time without any taps.
-        if (lastCamera() != null && hasPermissions()) {
+        showSaved();
+        if (lastCamera() != null && hasPermissions()
+                && AssistPanel.settings(this).getBoolean(AssistPanel.AUTO_CONNECT, true)) {
             scan();
         }
     }
 
+    private Button monitorChip;
+
+    private void applyAids() {
+        android.content.SharedPreferences s = AssistPanel.settings(this);
+        float zebra = !s.getBoolean(AssistPanel.ZEBRA, false) ? 0f
+                : s.getBoolean(AssistPanel.ZEBRA_HIGH, false) ? 0.95f : 0.70f;
+        surface.setAssists(zebra, s.getBoolean(AssistPanel.PEAKING, false),
+                s.getBoolean(AssistPanel.FALSE_COLOUR, false));
+        monitor.show(s.getBoolean(AssistPanel.GRID, false), s.getBoolean(AssistPanel.LEVEL, false));
+        if (s.getBoolean(AssistPanel.HISTOGRAM, false)) {
+            surface.setHistogram(monitor::setHistogram);
+        } else {
+            surface.setHistogram(null);
+            monitor.setHistogram(null);
+        }
+        monitorChip.setActivated(AssistPanel.anyAid(this));
+        keepAwake();
+    }
+
+    private void keepAwake() {
+        if (linked && AssistPanel.settings(this).getBoolean(AssistPanel.KEEP_AWAKE, true)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    private boolean clean;
+
+    /** Hides everything over the picture except the shutter. */
+    private void clean(boolean on) {
+        clean = on;
+        if (on) {
+            paths.close();
+            findViewById(R.id.drawPath).setActivated(false);
+            CameraControls.dismissPanel();
+        }
+        for (int id : new int[] {R.id.topBar, R.id.gauges, R.id.modes, R.id.joystick, R.id.zoomStick,
+                R.id.floatRow, R.id.rail, R.id.zoomBox, R.id.bottomShade}) {
+            findViewById(id).setVisibility(on ? View.GONE : View.VISIBLE);
+        }
+        findViewById(R.id.cleanBar).setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    @android.annotation.SuppressLint("GestureBackNavigation") // Android 13+ uses the callback in onCreate
     @Override public void onBackPressed() {
+        handleBack();
+    }
+
+    private void handleBack() {
         if (trackPanel != null && trackPanel.isOpen()) {
             trackPanel.hide();
         } else if (paths != null && paths.isOpen()) {
             // The path pad stays up until Draw path is tapped again; Back never hides it by accident.
             android.widget.Toast.makeText(this, "Tap Draw path to close the pad", android.widget.Toast.LENGTH_SHORT).show();
         } else if (gallery != null && gallery.isOpen()) {
-            gallery.close();
+            gallery.back();
+        } else if (clean) {
+            clean(false);
         } else {
-            super.onBackPressed();
+            moveTaskToBack(true); // leave the camera connected
         }
     }
 
@@ -331,16 +421,20 @@ public class MainActivity extends Activity
         devices.clear();
         names.clear();
         status.setText(ble.startScan() ? R.string.scanning : R.string.bluetooth_off);
+        showSaved();
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] asked, int[] results) {
+        if (code != 0) {
+            return; // the notification permission is optional
+        }
         for (int result : results) {
             if (result != PackageManager.PERMISSION_GRANTED) {
                 status.setText(R.string.need_permission);
                 return;
             }
         }
-        if (results.length > 0) {
+        if (code == 0 && results.length > 0) {
             scan();
         }
     }
@@ -362,6 +456,9 @@ public class MainActivity extends Activity
         }
         disconnect();
         selected = devices.get(position);
+        pairing = true;
+        findViewById(R.id.disconnect).setVisibility(View.VISIBLE);
+        getPreferences(MODE_PRIVATE).edit().putString("pending_name", names.getItem(position)).apply();
         status.setText("Connecting to " + names.getItem(position) + "…");
         session = new PairingSession(identifier(), this, this);
         ble.connect(devices.get(position));
@@ -372,6 +469,14 @@ public class MainActivity extends Activity
             paths.halt();
         }
         handler.removeCallbacks(keepalive);
+        handler.removeCallbacks(reconnect);
+        linked = false;
+        reconnecting = false;
+        pairing = false;
+        findViewById(R.id.banner).setVisibility(View.GONE);
+        findViewById(R.id.disconnect).setVisibility(View.GONE);
+        findViewById(R.id.steps).setVisibility(View.GONE);
+        clean(false);
         if (retry != null) {
             handler.removeCallbacks(retry);
         }
@@ -390,6 +495,7 @@ public class MainActivity extends Activity
         overlay.reset();
         gallery.reset();
         ssid = null;
+        password = null;
         selected = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
@@ -407,8 +513,7 @@ public class MainActivity extends Activity
             return;
         }
         devices.add(device);
-        names.add(modelId == BleAdvert.UNKNOWN
-                ? name : String.format(Locale.ROOT, "%s (model 0x%02X)", name, modelId));
+        names.add(name);
         if (selected == null && device.getAddress().equals(lastCamera())) {
             connect(devices.size() - 1);
         }
@@ -428,14 +533,13 @@ public class MainActivity extends Activity
     }
 
     @Override public void onClosed(String reason) {
-        if (ssid != null) {
+        if (!pairing) {
             // Pairing is done; the Wi-Fi connection does not depend on Bluetooth staying up.
             handler.removeCallbacks(keepalive);
             ble.release();
             return;
         }
-        disconnect();
-        status.setText(reason);
+        onFailure(reason);
     }
 
     @Override public void send(byte[] frame) {
@@ -458,30 +562,117 @@ public class MainActivity extends Activity
     @Override public void onStep(PairingSession.Step step) {
         switch (step) {
             case PAIRING:
-                status.setText("Pairing…");
+                progress(1, "Pairing…");
                 break;
             case AWAITING_APPROVAL:
-                status.setText("Tap Approve on the camera screen.");
+                progress(1, "Tap Approve on the camera screen.");
                 break;
             case WAKING_WIFI:
-                status.setText("Waking the camera's Wi-Fi…");
+                progress(2, "Waking the camera's Wi-Fi…");
                 break;
             default:
-                status.setText("Reading Wi-Fi details…");
+                progress(2, "Reading Wi-Fi details…");
         }
+    }
+
+    private static final String[] STEPS = {"Find the camera over Bluetooth", "Pair", "Get the camera's Wi-Fi",
+        "Join the Wi-Fi", "Start the live view"};
+
+    private void progress(int at, String text) {
+        if (reconnecting) {
+            banner(text);
+            return;
+        }
+        status.setText(text);
+        StringBuilder list = new StringBuilder();
+        for (int i = 0; i < STEPS.length; i++) {
+            list.append(i < at ? "✓  " : i == at ? "▶  " : "○  ").append(STEPS[i]).append('\n');
+        }
+        TextView steps = findViewById(R.id.steps);
+        steps.setText(list.toString().trim());
+        steps.setVisibility(View.VISIBLE);
+    }
+
+    private void banner(String text) {
+        TextView view = findViewById(R.id.bannerText);
+        view.setText("Connection lost. Reconnecting (try " + attempt + ")…\n" + text);
+        findViewById(R.id.banner).setVisibility(View.VISIBLE);
     }
 
     @Override public void onCredentials(String ssid, String password) {
         this.ssid = ssid;
-        getPreferences(MODE_PRIVATE).edit().putString("last_camera", selected.getAddress()).apply();
-        status.setText("Paired. Joining " + ssid + "…\nAllow the connection if Android asks.");
+        this.password = password;
+        pairing = false;
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        prefs.edit().putString("last_camera", selected.getAddress())
+                .putString("last_name", prefs.getString("pending_name", ssid)).apply();
+        progress(3, "Joining " + ssid + "… Allow the connection if Android asks.");
         wifi.join(ssid, password);
+    }
+
+    /** The camera's details are kept, so a saved camera is named on the first screen. */
+    private void showSaved() {
+        String name = getPreferences(MODE_PRIVATE).getString("last_name", null);
+        if (name != null) {
+            name = name.replaceFirst(" \\(model 0x.*\\)$", ""); // saved by 0.1
+        }
+        findViewById(R.id.forget).setVisibility(lastCamera() == null ? View.GONE : View.VISIBLE);
+        ((Button) findViewById(R.id.scan)).setText(name == null ? getString(R.string.scan)
+                : "Connect to " + name);
+    }
+
+    /**
+     * The picture was up and something dropped. The open screen stays; the Wi-Fi is rejoined first, and
+     * every other try goes through Bluetooth again, which also wakes a camera that was switched off.
+     */
+    private final Runnable reconnect = new Runnable() {
+        @Override public void run() {
+            if (!reconnecting || selected == null) {
+                return;
+            }
+            attempt++;
+            cancelTimer();
+            handler.removeCallbacks(keepalive);
+            if (session != null) {
+                session.stop();
+                session = null;
+            }
+            ble.release();
+            closeDatalink();
+            wifi.leave();
+            pairing = attempt % 2 == 0 || ssid == null;
+            if (pairing) {
+                banner("Calling the camera over Bluetooth…");
+                session = new PairingSession(identifier(), MainActivity.this, MainActivity.this);
+                ble.connect(selected);
+            } else {
+                banner("Rejoining " + ssid + "…");
+                wifi.join(ssid, password, REJOIN_TIMEOUT_MS);
+            }
+            handler.postDelayed(this, ATTEMPT_LIMIT_MS);
+        }
+    };
+
+    private void lostLink(String reason) {
+        paths.halt();
+        recording = false;
+        closeDatalink();
+        overlay.reset();
+        handler.removeCallbacks(reconnect);
+        if (!reconnecting) {
+            reconnecting = true;
+            attempt = 0;
+            handler.postDelayed(reconnect, 500);
+        } else {
+            handler.postDelayed(reconnect, NEXT_ATTEMPT_MS);
+        }
+        banner(reason);
     }
 
     @Override public void onWifiJoined(Network network) {
         closeDatalink();
         cameraNetwork = network;
-        status.setText("Joined " + ssid + ". Connecting to the camera…");
+        progress(4, "Joined " + ssid + ". Connecting to the camera…");
         datalink = new CameraDatalink(network, identifier(), this);
         datalink.start();
     }
@@ -504,9 +695,18 @@ public class MainActivity extends Activity
 
     @Override public void onLinkUp() {
         retries = 0;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        boolean again = reconnecting;
+        reconnecting = false;
+        linked = true;
+        handler.removeCallbacks(reconnect);
+        findViewById(R.id.banner).setVisibility(View.GONE);
+        findViewById(R.id.steps).setVisibility(View.GONE);
+        keepAwake();
         showLive(true);
         startVideo();
+        if (again && gallery.isOpen()) {
+            gallery.reconnected();
+        }
     }
 
     private float lastYaw = Float.NaN;
@@ -536,28 +736,47 @@ public class MainActivity extends Activity
         front.setAlpha(0.5f);
         rear.setAlpha(0.5f);
         pressed.setText("Centering…");
-        Handler later = new Handler(Looper.getMainLooper());
         send(0);
-        later.postDelayed(() -> {
+        whenSettled(() -> {
             boolean flip = !Float.isNaN(lastYaw) && (Math.abs(lastYaw) > 90) != back;
-            if (flip) {
-                send(1);
+            Runnable finish = () -> {
+                centering = false;
+                front.setEnabled(true);
+                rear.setEnabled(true);
+                front.setAlpha(1f);
+                rear.setAlpha(1f);
+                front.setText("Center front");
+                rear.setText("Center back");
+            };
+            if (!flip) {
+                finish.run();
+                return;
             }
-            later.postDelayed(() -> {
-                if (flip) {
-                    send(0);
+            send(1);
+            whenSettled(() -> {
+                send(0);
+                whenSettled(finish);
+            });
+        });
+    }
+
+    /** Runs {@code next} once the reported heading has stopped changing, or after a few seconds. */
+    private void whenSettled(Runnable next) {
+        long started = android.os.SystemClock.elapsedRealtime();
+        float[] last = {lastYaw};
+        int[] still = {0};
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                boolean same = !Float.isNaN(lastYaw) && Math.abs(lastYaw - last[0]) < 1f;
+                still[0] = same ? still[0] + 1 : 0;
+                last[0] = lastYaw;
+                if (still[0] >= 3 || android.os.SystemClock.elapsedRealtime() - started > 5_000) {
+                    next.run();
+                } else {
+                    handler.postDelayed(this, 200);
                 }
-                later.postDelayed(() -> {
-                    centering = false;
-                    front.setEnabled(true);
-                    rear.setEnabled(true);
-                    front.setAlpha(1f);
-                    rear.setAlpha(1f);
-                    front.setText("Center front");
-                    rear.setText("Center back");
-                }, 1500);
-            }, flip ? 2300 : 200);
-        }, 1500);
+            }
+        }, 800); // give the gimbal time to start moving
     }
 
     @Override public void onStatus(CameraStatus camera) {
@@ -578,6 +797,7 @@ public class MainActivity extends Activity
                 paths.onGimbal(camera.pan, camera.tilt);
             }
             tiltBar.setValue(camera.tilt);
+            monitor.setRoll(camera.roll);
         }
         trackPanel.update(camera);
         modes.show(camera.shootingMode, camera.shootingMode >= 0 && !camera.recording);
@@ -607,6 +827,7 @@ public class MainActivity extends Activity
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         info.setText(text);
+        ((TextView) findViewById(R.id.cleanInfo)).setText(text);
     }
 
     @Override public void onVideoSize(int width, int height) {
@@ -678,6 +899,8 @@ public class MainActivity extends Activity
         surface.setLayoutParams(params);
         overlay.setLayoutParams(new FrameLayout.LayoutParams(
                 params.width, params.height, params.gravity));
+        monitor.setLayoutParams(new FrameLayout.LayoutParams(
+                params.width, params.height, params.gravity));
     }
 
     @Override public void onLinkFailed(String reason) {
@@ -685,6 +908,10 @@ public class MainActivity extends Activity
     }
 
     @Override public void onFailure(String reason) {
+        if (linked && selected != null) {
+            lostLink(reason);
+            return;
+        }
         BluetoothDevice failed = selected;
         disconnect();
         status.setText(reason);
@@ -692,6 +919,7 @@ public class MainActivity extends Activity
         if (failed != null && retries < MAX_RETRIES) {
             retries++;
             status.setText(reason + "\nTrying again in a few seconds…");
+            findViewById(R.id.disconnect).setVisibility(View.VISIBLE);
             handler.postDelayed(retry = () -> connectTo(failed), RETRY_MS);
         }
     }
@@ -699,6 +927,8 @@ public class MainActivity extends Activity
     private void connectTo(BluetoothDevice device) {
         status.setText("Reconnecting…");
         selected = device;
+        pairing = true;
+        findViewById(R.id.disconnect).setVisibility(View.VISIBLE);
         session = new PairingSession(identifier(), this, this);
         ble.connect(device);
     }

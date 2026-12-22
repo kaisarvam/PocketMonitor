@@ -51,6 +51,11 @@ public final class LutSurfaceView extends GLSurfaceView implements GLSurfaceView
             + "uniform float uMode;\n"
             + "uniform float uFrac;\n"
             + "uniform float uWidth;\n"
+            + "uniform float uZebra;\n"
+            + "uniform float uPeak;\n"
+            + "uniform float uFalse;\n"
+            + "uniform vec2 uTexel;\n"
+            + "float luma(vec3 v) { return dot(v, vec3(0.2126, 0.7152, 0.0722)); }\n"
             + "in vec2 vUv;\n"
             + "out vec4 color;\n"
             + "void main() {\n"
@@ -64,6 +69,27 @@ public final class LutSurfaceView extends GLSurfaceView implements GLSurfaceView
             + "    if (uMode < 1.5) { if (x < uFrac) c = o; }\n"
             + "    else if (uMode < 2.5) { if (x > uFrac) c = o; }\n"
             + "    else { c = mix(c, o, uFrac); }\n"
+            + "  }\n"
+            // Monitoring aids read the camera's own picture, so a look never changes what they report.
+            + "  if (uZebra > 0.0 || uPeak > 0.5 || uFalse > 0.5) {\n"
+            + "    float y = luma(texture(uVideo, vUv).rgb);\n"
+            + "    if (uFalse > 0.5) {\n"
+            + "      c = vec3(y);\n"
+            + "      if (y < 0.03) c = vec3(0.45, 0.0, 0.65);\n"
+            + "      else if (y < 0.10) c = vec3(0.0, 0.25, 0.95);\n"
+            + "      else if (y > 0.40 && y < 0.48) c = vec3(0.1, 0.75, 0.2);\n"
+            + "      else if (y > 0.54 && y < 0.62) c = vec3(1.0, 0.5, 0.65);\n"
+            + "      else if (y > 0.97) c = vec3(1.0, 0.05, 0.05);\n"
+            + "      else if (y > 0.90) c = vec3(1.0, 0.9, 0.1);\n"
+            + "    }\n"
+            + "    if (uZebra > 0.0 && y > uZebra && mod(gl_FragCoord.x + gl_FragCoord.y, 16.0) < 7.0) c = vec3(0.0);\n"
+            + "    if (uPeak > 0.5) {\n"
+            + "      float e = abs(4.0 * y - luma(texture(uVideo, vUv + vec2(uTexel.x, 0.0)).rgb)\n"
+            + "          - luma(texture(uVideo, vUv - vec2(uTexel.x, 0.0)).rgb)\n"
+            + "          - luma(texture(uVideo, vUv + vec2(0.0, uTexel.y)).rgb)\n"
+            + "          - luma(texture(uVideo, vUv - vec2(0.0, uTexel.y)).rgb));\n"
+            + "      if (e > 0.22) c = vec3(1.0, 0.1, 0.1);\n"
+            + "    }\n"
             + "  }\n"
             + "  color = vec4(c, 1.0);\n"
             + "}\n";
@@ -89,6 +115,15 @@ public final class LutSurfaceView extends GLSurfaceView implements GLSurfaceView
     private int uMode;
     private int uFrac;
     private int uWidth;
+    private int uZebra;
+    private int uPeak;
+    private int uFalse;
+    private int uTexel;
+    private volatile float zebra;
+    private volatile boolean peaking;
+    private volatile boolean falseColour;
+    private volatile java.util.function.Consumer<int[]> histogram;
+    private int drawn;
     private volatile int compareMode;
     private volatile float compareFraction = 0.5f;
     private volatile boolean frameReady;
@@ -139,6 +174,20 @@ public final class LutSurfaceView extends GLSurfaceView implements GLSurfaceView
         requestRender();
     }
 
+    /** Zebra stripes above this brightness (0 = off), red focus edges, and exposure false colour. */
+    public void setAssists(float zebraAbove, boolean focusPeaking, boolean falseColor) {
+        zebra = zebraAbove;
+        peaking = focusPeaking;
+        falseColour = falseColor;
+        requestRender();
+    }
+
+    /** Receives 64 brightness bins of the camera's picture a few times a second, or null to stop. */
+    public void setHistogram(java.util.function.Consumer<int[]> done) {
+        histogram = done;
+        requestRender();
+    }
+
     /** True shows the original picture for a moment without dropping the chosen look. */
     public void setBypass(boolean on) {
         bypass = on;
@@ -166,6 +215,10 @@ public final class LutSurfaceView extends GLSurfaceView implements GLSurfaceView
         uMode = GLES20.glGetUniformLocation(program, "uMode");
         uFrac = GLES20.glGetUniformLocation(program, "uFrac");
         uWidth = GLES20.glGetUniformLocation(program, "uWidth");
+        uZebra = GLES20.glGetUniformLocation(program, "uZebra");
+        uPeak = GLES20.glGetUniformLocation(program, "uPeak");
+        uFalse = GLES20.glGetUniformLocation(program, "uFalse");
+        uTexel = GLES20.glGetUniformLocation(program, "uTexel");
         int[] names = new int[2];
         GLES20.glGenTextures(2, names, 0);
         videoTexture = names[0];
@@ -245,9 +298,17 @@ public final class LutSurfaceView extends GLSurfaceView implements GLSurfaceView
         GLES20.glUniform1f(uWidth, Math.max(1, surfaceWidth));
         GLES20.glUniform1f(uSize, Math.max(uploadedSize, 2));
         GLES20.glUniformMatrix4fv(uMat, 1, false, matrix, 0);
+        GLES20.glUniform2f(uTexel, 1f / 1280, 1f / 720);
         quad.position(0);
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quad);
+        java.util.function.Consumer<int[]> bins = histogram;
+        if (bins != null && drawn++ % 6 == 0) {
+            measure(bins, on);
+        }
+        GLES20.glUniform1f(uZebra, zebra);
+        GLES20.glUniform1f(uPeak, peaking ? 1f : 0f);
+        GLES20.glUniform1f(uFalse, falseColour ? 1f : 0f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
         GLES20.glDisableVertexAttribArray(aPos);
         java.util.function.Consumer<float[]> done = readDone;
@@ -270,6 +331,34 @@ public final class LutSurfaceView extends GLSurfaceView implements GLSurfaceView
             }
             main.post(() -> done.accept(sum));
         }
+    }
+
+    /** Draws the untouched picture small in a corner, counts its brightness, then lets the real draw cover it. */
+    private void measure(java.util.function.Consumer<int[]> done, boolean lutOn) {
+        int w = Math.min(160, surfaceWidth);
+        int h = Math.min(90, surfaceHeight);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        GLES20.glViewport(0, 0, w, h);
+        GLES20.glUniform1f(uOn, 0f);
+        GLES20.glUniform1f(uMode, 0f);
+        GLES20.glUniform1f(uZebra, 0f);
+        GLES20.glUniform1f(uPeak, 0f);
+        GLES20.glUniform1f(uFalse, 0f);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        ByteBuffer pixels = ByteBuffer.allocateDirect(w * h * 4);
+        GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels);
+        int[] bins = new int[64];
+        for (int i = 0; i < w * h; i++) {
+            int y = (54 * (pixels.get(i * 4) & 0xFF) + 183 * (pixels.get(i * 4 + 1) & 0xFF)
+                    + 19 * (pixels.get(i * 4 + 2) & 0xFF)) >> 8;
+            bins[Math.min(63, y >> 2)]++;
+        }
+        GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight);
+        GLES20.glUniform1f(uOn, lutOn ? 1f : 0f);
+        GLES20.glUniform1f(uMode, compareMode);
+        main.post(() -> done.accept(bins));
     }
 
     private void uploadLut() {

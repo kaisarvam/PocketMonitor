@@ -2,6 +2,27 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-22
+
+### Added
+- Gallery favorites with a Favorites filter
+- Delete photos and videos on the camera, with a confirmation first
+- Multi-select in the gallery for download, favorite and delete
+- Downloads that keep running with a progress notification
+- Edit and Export menus, per-clip edits, grade presets and copy/paste of an edit
+- Monitor aids: thirds grid, level, histogram, zebra, focus peaking and false colour
+- Clean view, a saved camera with one-tap connect, and a keep-screen-on option
+
+### Changed
+- The path pad now covers only the range the gimbal can be sent to
+- Redrawn connection screen, control panels and LUT list, with aligned top bars
+
+### Fixed
+- A Wi-Fi drop now reconnects over the live view instead of returning to the connection screen
+- Reopening the app no longer creates a second screen that cannot find the camera
+- Face boxes and hints no longer appear on top of controls
+- Option buttons in panels are no longer cut off at the edge
+
 ## [0.1.0] - 2026-12-22
 
 First public release.
@@ -13,4 +34,5 @@ First public release.
 - Media gallery with playback, download and share
 - LUT preview, built-in looks, `.cube` import, layered colour grading and export
 
+[0.1.1]: https://github.com/kaisarvam/PocketMonitor/releases/tag/v0.1.1
 [0.1.0]: https://github.com/kaisarvam/PocketMonitor/releases/tag/v0.1.0

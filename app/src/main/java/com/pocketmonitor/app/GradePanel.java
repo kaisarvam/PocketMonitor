@@ -222,11 +222,6 @@ final class GradePanel {
     /** The layer list: what is applied so far, with undo, redo and per-layer controls. */
     private void showLayers() {
         layerBox.removeAllViews();
-        TextView title = text("LAYERS  \u2022  " + stack.appliedLayers() + " applied, " + stack.appliedEdits()
-                + " edits", 11, true);
-        title.setAlpha(0.8f);
-        title.setPadding(dp(4), dp(10), 0, dp(2));
-        layerBox.addView(title);
         android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = new LinearLayout(context);
@@ -252,6 +247,7 @@ final class GradePanel {
             chips.addView(chip, lp);
         }
         strip.addView(chips);
+        strip.setPadding(0, dp(10), 0, dp(4));
         layerBox.addView(strip);
         LinearLayout actions = new LinearLayout(context);
         int a = stack.activeIndex();
@@ -277,11 +273,6 @@ final class GradePanel {
             changed();
         }));
         layerBox.addView(actions);
-        TextView tip = text("A new layer is graded on top of the ones below it. Hide or delete a layer to take its "
-                + "grade off.", 10, false);
-        tip.setAlpha(0.55f);
-        tip.setPadding(dp(4), dp(2), dp(4), 0);
-        layerBox.addView(tip);
     }
 
     private void showPage() {

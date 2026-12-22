@@ -18,6 +18,8 @@ public final class Media {
         public final String path;
         public String thumb;
         public String proxy;
+        /** The camera's number for this file, used to delete it. 0 when it could not be read surely. */
+        public long handle;
 
         Item(String path) {
             this.path = path;
@@ -52,25 +54,19 @@ public final class Media {
             streams.clear();
         }
 
-        /** TEMPORARY: the listing with unprintable bytes shown as dots. */
-        public String dump() {
-            StringBuilder out = new StringBuilder();
-            for (ByteArrayOutputStream stream : streams.values()) {
-                for (byte b : stream.toByteArray()) {
-                    out.append(b >= 0x20 && b < 0x7F ? (char) b : '.');
-                }
-                out.append('|');
-            }
-            return out.toString();
-        }
-
         /** Newest first. */
         public List<Item> items() {
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             for (ByteArrayOutputStream stream : streams.values()) {
                 all.write(stream.toByteArray(), 0, stream.size());
             }
-            return parse(all.toByteArray());
+            List<Item> items = parse(all.toByteArray());
+            List<byte[]> stores = new ArrayList<>();
+            for (ByteArrayOutputStream stream : streams.values()) {
+                stores.add(stream.toByteArray());
+            }
+            MediaHandles.assign(items, stores);
+            return items;
         }
     }
 
@@ -78,6 +74,14 @@ public final class Media {
 
     public static DumlFrame playback(boolean enter) {
         return camera(0x02, 0x0C, new byte[] {1, 1, 0, (byte) (enter ? 1 : 0)});
+    }
+
+    /** Erases one file for good. {@code counter} only has to differ from one request to the next. */
+    public static DumlFrame delete(long handle, int counter) {
+        java.nio.ByteBuffer p = java.nio.ByteBuffer.allocate(18).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        p.put((byte) 1).putInt((int) handle).putInt(counter).put((byte) 0).putInt(1)
+                .put(new byte[] {1, 1, 0, 0});
+        return camera(0x00, 0x28, p.array());
     }
 
     /** Sent before the two listing requests. */

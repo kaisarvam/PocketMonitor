@@ -32,7 +32,8 @@ final class FaceFinder {
             .setMinFaceSize(0.03f) // people a few steps from a wide lens are small
             .build());
     private boolean stopped;
-    private int logged = -1;
+    private List<float[]> last = new ArrayList<>();
+    private static final int MOST = 4;
 
     /** @param found receives each face as centre x, centre y, width, height, all 0..1. */
     FaceFinder(SurfaceView surface, Consumer<List<float[]>> found) {
@@ -98,10 +99,18 @@ final class FaceFinder {
                 Math.max(0.07f, Math.min(1, box.width() / (float) frame.getWidth())),
                 Math.max(0.12f, Math.min(1, box.height() / (float) frame.getHeight()))});
         }
-        if (out.size() != logged) {
-            logged = out.size();
-            Log.i("PocketFaces", "faces=" + logged);
+        // A face must be seen twice in a row, which drops most false finds; keep only the largest few.
+        List<float[]> steady = new ArrayList<>();
+        for (float[] face : out) {
+            for (float[] before : last) {
+                if (Math.hypot(face[0] - before[0], face[1] - before[1]) < Math.max(face[2], 0.08f)) {
+                    steady.add(face);
+                    break;
+                }
+            }
         }
-        found.accept(out);
+        last = out;
+        steady.sort((a, b) -> Float.compare(b[2] * b[3], a[2] * a[3]));
+        found.accept(steady.size() > MOST ? new ArrayList<>(steady.subList(0, MOST)) : steady);
     }
 }

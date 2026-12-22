@@ -86,8 +86,6 @@ public final class CameraDatalink {
     private final CameraStatus status = new CameraStatus();
     private int lostPictures;
     private long lastVideo;
-    private String loggedValues = "";
-    private String loggedGlamour = "";
     private DatagramSocket socket;
     private int sessionId;
     private int baseSeq;
@@ -100,8 +98,6 @@ public final class CameraDatalink {
     private int dataCursor = -1;
     private int extraCursor = -1;
     private int datagrams;
-    private int statusFrames;
-    private int videoPackets;
 
     public CameraDatalink(Network network, String identifier, Listener listener) {
         this.identifier = identifier;
@@ -260,9 +256,6 @@ public final class CameraDatalink {
                 nextAck = now + ACK_INTERVAL_MS;
             }
             for (DumlFrame frame; (frame = outgoing.poll()) != null; ) {
-                if (frame.cmdSet != 0x04 && frame.cmdId != 0xB8 && frame.cmdId != 0xA5 && frame.cmdId != 0x8E) // these repeat quickly
-                Log.i(TAG, "send " + String.format(java.util.Locale.ROOT, "%02X/%02X %s",
-                        frame.cmdSet, frame.cmdId, Arrays.toString(frame.payload)));
                 command(frame);
             }
             Video sink = video;
@@ -286,8 +279,6 @@ public final class CameraDatalink {
                     command(CameraSettings.readParam(0x38));
                 }
                 nextKeepalive = now + KEEPALIVE_MS;
-                Log.i(TAG, "traffic datagrams=" + datagrams + " frames=" + statusFrames
-                        + " video=" + videoPackets + " lost=" + depacketizer.dropped());
             }
         }
     }
@@ -302,9 +293,6 @@ public final class CameraDatalink {
         }
         int length = packet.getLength();
         datagrams++;
-        if (browsing && Datalink.type(buffer, length) != Datalink.VIDEO) {
-            Log.i(TAG, "browse datagram type=" + Datalink.type(buffer, length) + " len=" + length);
-        }
         switch (Datalink.type(buffer, length)) {
             case Datalink.HANDSHAKE:
                 acknowledged = true;
@@ -319,7 +307,6 @@ public final class CameraDatalink {
                 }
                 break;
             case Datalink.VIDEO:
-                videoPackets++;
                 videoCursor = Datalink.u16(buffer, 4);
                 video(length);
                 return true;
@@ -331,7 +318,6 @@ public final class CameraDatalink {
         }
         boolean changed = false;
         for (DumlFrame frame : Datalink.scanFrames(buffer, length)) {
-            statusFrames++;
             Tracking.Report tracked = Tracking.parse(frame);
             if (tracked != null) {
                 notifyMain(() -> listener.onTracking(tracked));
@@ -340,8 +326,6 @@ public final class CameraDatalink {
                     && frame.cmdId != 0xA5 && frame.cmdId != 0x8E && frame.cmdId != 0xA0
                     && frame.cmdId != 0x68 // live-view prepare, which some modes decline
                     && frame.payload.length > 0) {
-                Log.i(TAG, String.format(java.util.Locale.ROOT, "reply 02/%02X result=%02X",
-                        frame.cmdId, frame.payload[0]));
                 if (frame.payload[0] != 0) {
                     int command = frame.cmdId;
                     int result = frame.payload[0] & 0xFF;
@@ -351,93 +335,16 @@ public final class CameraDatalink {
             if (frame.key() == 0x0027) {
                 notifyMain(() -> listener.onMedia(frame));
             }
-            if (browsing && frame.key() != 0x0099 && frame.key() != 0x0280
-                    && frame.key() != 0x0D02) { // TEMPORARY: what comes back while browsing
-                Log.i(TAG, String.format(java.util.Locale.ROOT, "browse %02X/%02X flags=%02X len=%d %s",
-                        frame.cmdSet, frame.cmdId, frame.flags, frame.payload.length,
-                        Arrays.toString(Arrays.copyOf(frame.payload, Math.min(16, frame.payload.length)))));
-            }
-            record(frame); // TEMPORARY: learn the modes and options
             changed |= status.apply(frame);
         }
         if (changed) {
             CameraStatus snapshot = status.copy();
-            // Lets the parsed values be checked from the log, without looking at the picture.
-            String values = "pro=" + snapshot.proMode + " mode=" + snapshot.exposureMode + " iso=" + snapshot.isoIndex + "/"
-                    + snapshot.iso + " shutter=" + snapshot.shutter + " ev=" + snapshot.evThirds
-                    + " wb=" + snapshot.whiteBalanceMode + "/" + snapshot.kelvin
-                    + " format=" + snapshot.resolution + "/" + snapshot.frameRate
-                    + " choices=" + snapshot.isoChoices.length + "/"
-                    + snapshot.shutterChoices.length + "/" + snapshot.formatChoices.length;
-            if (!values.equals(loggedValues)) {
-                loggedValues = values;
-                Log.i(TAG, "settings " + values);
-            }
-            String hex = new java.math.BigInteger(1, Arrays.copyOf(snapshot.glamour, 63)).toString(16);
-            if (snapshot.glamour.length > 0 && !hex.equals(loggedGlamour)) {
-                loggedGlamour = hex;
-                StringBuilder text = new StringBuilder("glamour");
-                for (byte b : snapshot.glamour) {
-                    text.append(String.format(java.util.Locale.ROOT, " %02x", b));
-                }
-                Log.i(TAG, text.toString());
-            }
             notifyMain(() -> listener.onStatus(snapshot));
         }
         return true;
     }
 
-    // TEMPORARY: logs the shooting mode and every state blob when it changes.
-    private long nextSweep;
     private long nextState;
-    private final java.util.Map<Integer, Integer> changes = new java.util.HashMap<>();
-    private final java.util.Map<String, String> recorded = new java.util.HashMap<>();
-
-    private void record(DumlFrame frame) {
-        byte[] p = frame.payload;
-        if (frame.key() == 0x028E && p.length >= 6 && p[0] == 0 && p[2] == 1) {
-            int pid = (p[3] & 0xFF) | ((p[4] & 0xFF) << 8);
-            String text = Arrays.toString(Arrays.copyOfRange(p, 6, p.length));
-            if (!text.equals(recorded.put("pid" + pid, text))) {
-                Log.i("PocketProbe", "param " + pid + " " + text);
-            }
-            return;
-        }
-        int key = frame.key();
-        if (key != 0x0099 && key != 0x0280 && key != 0x0405 && key != 0x0D02 && key != 0x0027
-                && key != 0x028E && key != 0x0227 && p.length > 0) {
-            String text = Arrays.toString(Arrays.copyOf(p, Math.min(40, p.length)));
-            int count = changes.getOrDefault(key, 0);
-            if (count < 30 && !text.equals(recorded.put("key" + key, text))) {
-                changes.put(key, count + 1);
-                Log.i("PocketProbe", String.format(java.util.Locale.ROOT, "frame %04X %s", key, text));
-            }
-        }
-        String name;
-        byte[] value;
-        if (frame.key() == 0x0099 && p.length > 24 && p[0] == 2 && p[1] == 6) {
-            int length = Datalink.u16(p, 13);
-            if (length <= 0 || 15 + length + 8 > p.length) {
-                return;
-            }
-            name = new String(p, 15, length, java.nio.charset.StandardCharsets.UTF_8);
-            value = Arrays.copyOfRange(p, 15 + length + 8, p.length);
-        } else if (frame.key() == 0x0280 && p.length > 57) {
-            name = "mode";
-            value = new byte[] {p[57]};
-        } else {
-            return;
-        }
-        if (name.startsWith("timecode") || name.startsWith("cam_audio") || name.equals("cam_lens_state")
-                || name.equals("cam_expo_param") || name.equals("cam_image_effect")
-                || name.equals("cam_record_time") || name.equals("cam_storage")) {
-            return; // change all the time
-        }
-        String text = Arrays.toString(value);
-        if (!text.equals(recorded.put(name, text))) {
-            Log.i("PocketProbe", name + " " + text);
-        }
-    }
 
     private void video(int length) {
         lastVideo = SystemClock.elapsedRealtime();

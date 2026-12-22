@@ -156,22 +156,8 @@ final class CameraControls {
                     pin((Button) v, CameraSettings.formatLabel(value));
                     send.accept(CameraSettings.videoFormat(value, camera.shootingMode));
                 }));
-        // These two have no reported value to show, so they stay as plain menus.
-        gimbalMenu = add(tools, v -> menu("Gimbal", CameraSettings.GIMBAL_ACTIONS, which -> {
-            for (DumlFrame frame : CameraSettings.gimbalAction(which)) {
-                send.accept(frame);
-            }
-        }));
-        audioMenu = add(tools, v -> menu("Audio", CameraSettings.AUDIO_ACTIONS, which -> {
-            DumlFrame frame = CameraSettings.audioAction(which, camera.audioDsp);
-            if (frame == null) {
-                Toast.makeText(context, "The camera has not reported its audio settings yet",
-                        Toast.LENGTH_SHORT).show();
-            } else {
-                send.accept(frame);
-                send.accept(CameraSettings.readAudioDsp());
-            }
-        }));
+        gimbalMenu = add(tools, v -> openGimbal());
+        audioMenu = add(tools, v -> openAudio());
         setIcon(mode, R.drawable.ic_exposure);
         setIcon(iso, R.drawable.ic_iso);
         setIcon(shutter, R.drawable.ic_shutter);
@@ -200,30 +186,6 @@ final class CameraControls {
         label(gimbalMenu, "Gimbal");
         label(audioMenu, "Audio");
         update(camera);
-    }
-
-    private void menu(String title, String[] entries, IntConsumer chosen) {
-        String[] shown = new String[entries.length];
-        for (int i = 0; i < entries.length; i++) {
-            shown[i] = entries[i];
-        }
-        Demo[] demo = new Demo[1];
-        View head = heading(title, demo);
-        int[] picked = {-1};
-        present(new AlertDialog.Builder(context)
-                .setCustomTitle(head)
-                .setSingleChoiceItems(compact(shown), -1, (dialog, which) -> {
-                    picked[0] = which;
-                    if (demo[0] != null) {
-                        demo[0].show(title, entries[which], which, entries.length);
-                    }
-                })
-                .setPositiveButton("Apply", (dialog, which) -> {
-                    if (picked[0] >= 0) {
-                        chosen.accept(picked[0]);
-                    }
-                })
-                .setNegativeButton("Cancel", null));
     }
 
     /** The camera said no: drop what was shown ahead of it and explain. */
@@ -286,7 +248,7 @@ final class CameraControls {
         dialog.setCanceledOnTouchOutside(true);
         window.setDimAmount(0f);
         android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
-        back.setColor(0xF51B1B22);
+        back.setColor(0xFF1B1B22); // solid: buttons behind must not show through
         back.setCornerRadius(24 * m.density);
         window.setBackgroundDrawable(back);
         window.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
@@ -389,6 +351,9 @@ final class CameraControls {
         visible(audioMenu, !photo);
         visible(glamour, proOn && !photo && status.glamour.length > 0);
         visible(focus, true);
+        if (refresher != null) {
+            refresher.run();
+        }
         mode.setEnabled(status.exposureMode >= 0);
         whiteBalance.setEnabled(status.whiteBalanceMode >= 0);
         color.setEnabled(status.colorChoices.length > 0 && !status.recording);
@@ -492,73 +457,217 @@ final class CameraControls {
         present(new AlertDialog.Builder(context).setView(box).setPositiveButton("Got it", null));
     }
 
-    /** One button for ISO, shutter, EV and white balance, which are otherwise out of sight. */
+    /** What an open panel does when the camera reports something new. */
+    private Runnable refresher;
+
+    /** ISO, shutter, EV and white balance as rows of values: one tap sets one. */
     private void openExposure() {
-        Button[] all = {mode, iso, shutter, ev, whiteBalance};
-        String[] names = {"Exposure mode", "ISO", "Shutter", "Exposure compensation", "White balance"};
-        String[] prefix = {"", "ISO ", "", "EV ", "WB "};
-        java.util.List<Button> items = new java.util.ArrayList<>();
-        java.util.List<String[]> rows = new java.util.ArrayList<>();
-        for (int i = 0; i < all.length; i++) {
-            if (all[i].getVisibility() == View.VISIBLE) {
-                items.add(all[i]);
-                String value = all[i].getText().toString();
-                if (value.startsWith(prefix[i])) {
-                    value = value.substring(prefix[i].length());
-                }
-                rows.add(new String[] {names[i], value});
-            }
-        }
-        if (items.isEmpty()) {
+        if (camera.proMode != 1) {
             Toast.makeText(context, "Exposure settings need PRO. Switch PRO on at the camera: "
                     + "swipe left, then tap PRO.", Toast.LENGTH_LONG).show();
             return;
         }
-        TextView title = new TextView(context);
-        title.setText("Exposure");
-        title.setTextSize(17);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        title.setTextColor(0xFFFFFFFF);
-        title.setPadding(dp(20), dp(16), dp(20), dp(6));
-        android.widget.ListAdapter adapter = new android.widget.BaseAdapter() {
-            @Override public int getCount() {
-                return rows.size();
+        LinearLayout box = panelBox("Exposure");
+        Runnable fill = () -> {
+            box.removeViews(1, box.getChildCount() - 1);
+            boolean manual = camera.exposureMode == CameraSettings.MANUAL;
+            row(box, "Mode", new int[] {CameraSettings.AUTO, CameraSettings.MANUAL}, camera.exposureMode,
+                    v -> v == CameraSettings.AUTO ? "Auto" : "Manual", v -> send.accept(CameraSettings.exposureMode(v)));
+            if (manual) {
+                row(box, "ISO", camera.isoChoices.length > 1 ? camera.isoChoices : CameraSettings.DEFAULT_ISOS,
+                        camera.isoIndex, CameraSettings::isoLabel, v -> send.accept(CameraSettings.iso(v)));
+                row(box, "Shutter", camera.shutterChoices.length > 0 ? camera.shutterChoices
+                        : CameraSettings.DEFAULT_SHUTTERS, camera.shutter, v -> "1/" + v,
+                        v -> send.accept(CameraSettings.shutter(v)));
+            } else {
+                row(box, "Exposure compensation", EV, camera.evThirds, CameraSettings::evLabel,
+                        v -> send.accept(CameraSettings.exposureCompensation(v)));
             }
+            int[] choices = new int[KELVIN.length + 1];
+            System.arraycopy(KELVIN, 0, choices, 1, KELVIN.length);
+            row(box, "White balance", choices,
+                    camera.whiteBalanceMode == CameraSettings.WB_AUTO ? 0 : camera.kelvin,
+                    v -> v == 0 ? "Auto" : v + " K",
+                    v -> send.accept(CameraSettings.whiteBalance(
+                            v == 0 ? CameraSettings.WB_AUTO : CameraSettings.WB_CUSTOM, v, camera.tint)));
+        };
+        fill.run();
+        showLive(box, fill, () -> camera.exposureMode + "/" + camera.isoIndex + "/" + camera.shutter + "/"
+                + camera.evThirds + "/" + camera.whiteBalanceMode + "/" + camera.kelvin + "/"
+                + camera.isoChoices.length + "/" + camera.shutterChoices.length);
+    }
 
-            @Override public Object getItem(int position) {
-                return rows.get(position);
+    private static int gimbalFollow = -1;
+    private static int gimbalSpeed = -1;
+
+    private void openGimbal() {
+        LinearLayout box = panelBox("Gimbal");
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            box.removeViews(1, box.getChildCount() - 1);
+            String[] names = CameraSettings.GIMBAL_ACTIONS;
+            row(box, "Move", new int[] {0, 1}, -1, v -> names[v], this::gimbal);
+            row(box, "Follow mode", new int[] {2, 3, 4, 5}, gimbalFollow, v -> names[v], v -> {
+                gimbalFollow = v;
+                gimbal(v);
+                fill[0].run();
+            });
+            row(box, "Speed", new int[] {6, 7, 8}, gimbalSpeed, v -> {
+                String word = names[v].replace("Speed: ", "");
+                return Character.toUpperCase(word.charAt(0)) + word.substring(1);
+            }, v -> {
+                gimbalSpeed = v;
+                gimbal(v);
+                fill[0].run();
+            });
+            row(box, "Selfie flip", new int[] {1, 0}, camera.selfieFlip, v -> v == 1 ? "On" : "Off", v -> {
+                gimbal(v == 1 ? 9 : 10);
+                send.accept(CameraSettings.readParam(0x38));
+            });
+            note(box, "The camera does not report follow mode or speed, so those show what was last set here.");
+        };
+        fill[0].run();
+        showLive(box, fill[0], () -> "" + camera.selfieFlip);
+    }
+
+    private void gimbal(int action) {
+        for (DumlFrame frame : CameraSettings.gimbalAction(action)) {
+            send.accept(frame);
+        }
+    }
+
+    private static final int[] audioSet = {-1, -1, -1, -1};
+
+    private void openAudio() {
+        LinearLayout box = panelBox("Audio");
+        String[][] groups = {{"Channel", "0", "1", "2"}, {"Wind noise reduction", "3", "4"},
+            {"Directional audio", "5", "6", "7"}, {"Vocal boost", "8", "9"}};
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            box.removeViews(1, box.getChildCount() - 1);
+            for (int g = 0; g < groups.length; g++) {
+                int group = g;
+                int[] values = new int[groups[g].length - 1];
+                for (int i = 0; i < values.length; i++) {
+                    values[i] = Integer.parseInt(groups[g][i + 1]);
+                }
+                row(box, groups[g][0], values, audioSet[g], v -> {
+                    String name = CameraSettings.AUDIO_ACTIONS[v];
+                    return name.substring(name.indexOf(": ") + 2);
+                }, v -> {
+                    DumlFrame frame = CameraSettings.audioAction(v, camera.audioDsp);
+                    if (frame == null) {
+                        Toast.makeText(context, "The camera has not reported its audio settings yet",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    send.accept(frame);
+                    send.accept(CameraSettings.readAudioDsp());
+                    audioSet[group] = v;
+                    fill[0].run();
+                });
             }
+            note(box, "Highlighted values are what was last set here.");
+        };
+        fill[0].run();
+        present(new AlertDialog.Builder(context).setView(scroll(box)).setPositiveButton("Close", null));
+    }
 
-            @Override public long getItemId(int position) {
-                return position;
-            }
+    private LinearLayout panelBox(String title) {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(14), dp(16), dp(4));
+        TextView name = new TextView(context);
+        name.setText(title);
+        name.setTextSize(17);
+        name.setTypeface(null, android.graphics.Typeface.BOLD);
+        name.setTextColor(0xFFFFFFFF);
+        box.addView(name);
+        return box;
+    }
 
-            @Override public View getView(int position, View convert, android.view.ViewGroup parent) {
-                LinearLayout line = new LinearLayout(context);
-                line.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                line.setPadding(dp(20), 0, dp(16), 0);
-                line.setMinimumHeight(dp(46));
-                TextView name = new TextView(context);
-                name.setText(rows.get(position)[0]);
-                name.setTextSize(14);
-                name.setTextColor(0xFFFFFFFF);
-                line.addView(name, new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                TextView value = new TextView(context);
-                value.setText(rows.get(position)[1] + "  \u203A");
-                value.setTextSize(14);
-                value.setTextColor(0xFFFFC83D);
-                line.addView(value);
-                return line;
+    private View scroll(View inside) {
+        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        scroll.addView(inside);
+        return scroll;
+    }
+
+    /** Shows the panel and redraws it when the camera's answer, described by {@code state}, changes. */
+    private void showLive(LinearLayout box, Runnable fill, java.util.function.Supplier<String> state) {
+        String[] last = {state.get()};
+        Runnable watch = () -> {
+            String now = state.get();
+            if (!now.equals(last[0])) {
+                last[0] = now;
+                fill.run();
             }
         };
-        present(new AlertDialog.Builder(context)
-                .setCustomTitle(title)
-                .setAdapter(adapter, (dialog, which) -> {
-                    Button chosen = items.get(which);
-                    chosen.post(chosen::performClick);
-                })
-                .setNegativeButton("Close", null));
+        present(new AlertDialog.Builder(context).setView(scroll(box)).setPositiveButton("Close", null), () -> {
+            if (refresher == watch) {
+                refresher = null;
+            }
+        });
+        refresher = watch;
+    }
+
+    private static final int WRAP_UP_TO = 8;
+
+    private void note(LinearLayout box, String text) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextSize(11);
+        view.setTextColor(0x80FFFFFF);
+        view.setPadding(0, dp(10), 0, 0);
+        box.addView(view);
+    }
+
+    /**
+     * A named set of values with the current one in amber. A short set wraps onto as many lines as it needs,
+     * so no choice is ever cut off; a long scale stays on one swipeable line, scrolled to the current value.
+     */
+    private void row(LinearLayout box, String title, int[] values, int current, IntFunction<String> label,
+            IntConsumer chosen) {
+        TextView name = new TextView(context);
+        name.setText(title);
+        name.setTextSize(12);
+        name.setTextColor(0xB3FFFFFF);
+        name.setPadding(0, dp(10), 0, dp(2));
+        box.addView(name);
+        android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(context);
+        strip.setHorizontalScrollBarEnabled(false);
+        boolean wraps = values.length <= WRAP_UP_TO;
+        ViewGroup chips = wraps ? new WrapLayout(context, dp(6)) : new LinearLayout(context);
+        View[] marked = new View[1];
+        for (int value : values) {
+            TextView chip = new TextView(context);
+            chip.setText(label.apply(value));
+            chip.setTextSize(14);
+            chip.setGravity(android.view.Gravity.CENTER);
+            chip.setMinWidth(dp(48));
+            chip.setPadding(dp(12), 0, dp(12), 0);
+            chip.setTextColor(value == current ? 0xFF000000 : 0xFFFFFFFF);
+            android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+            shape.setCornerRadius(dp(18));
+            shape.setColor(value == current ? 0xFFFFB300 : 0x26FFFFFF);
+            chip.setBackground(shape);
+            chip.setOnClickListener(v -> chosen.accept(value));
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
+            size.setMarginEnd(dp(6));
+            chips.addView(chip, wraps ? new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)) : size);
+            if (value == current) {
+                marked[0] = chip;
+            }
+        }
+        if (wraps) {
+            box.addView(chips);
+            return;
+        }
+        strip.addView(chips);
+        box.addView(strip);
+        if (marked[0] != null) {
+            strip.post(() -> strip.scrollTo(marked[0].getLeft() - strip.getWidth() / 2 + marked[0].getWidth() / 2, 0));
+        }
     }
 
     /** Names a tool button: read aloud for accessibility, and written under its icon. */
@@ -593,7 +702,6 @@ final class CameraControls {
             }
         }
         Demo[] demo = new Demo[1];
-        int[] picked = {checked};
         View head = heading(title, demo);
         if (demo[0] != null) {
             demo[0].show(title, checked >= 0 ? labels[checked] : "", Math.max(0, checked), values.length);
@@ -601,17 +709,12 @@ final class CameraControls {
         present(new AlertDialog.Builder(context)
                 .setCustomTitle(head)
                 .setSingleChoiceItems(compact(labels), checked, (dialog, which) -> {
-                    picked[0] = which;
                     if (demo[0] != null) {
                         demo[0].show(title, labels[which], which, values.length);
                     }
+                    chosen.accept(values[which]);
                 })
-                .setPositiveButton("Apply", (dialog, which) -> {
-                    if (picked[0] >= 0) {
-                        chosen.accept(values[picked[0]]);
-                    }
-                })
-                .setNegativeButton("Cancel", null));
+                .setNegativeButton("Close", null));
     }
 
     /** A title with one plain sentence under it saying what the setting does. */
@@ -753,6 +856,7 @@ final class CameraControls {
     }
 
     /** A tool button: the picture centred near the top, its name centred underneath. */
+    @android.annotation.SuppressLint("AppCompatCustomView")
     private static final class IconButton extends Button {
         private android.graphics.drawable.Drawable symbol;
         private int size;

@@ -11,6 +11,7 @@ import android.view.ScaleGestureDetector;
 import android.widget.ImageView;
 
 /** A picture that can be pinched, double-tapped to zoom, dragged, and swiped to the next one. */
+@android.annotation.SuppressLint("AppCompatCustomView")
 public class ZoomImageView extends ImageView {
     public interface Swipe {
         void onSwipe(boolean next);

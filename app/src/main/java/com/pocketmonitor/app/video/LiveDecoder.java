@@ -71,7 +71,37 @@ public final class LiveDecoder {
     }
 
     private void run() {
+        // A codec can fail for good (another app took it, a damaged picture). Start a fresh one.
+        int failures = 0;
+        while (!stopped) {
+            try {
+                if (decode() > 0) {
+                    failures = 0;
+                }
+            } catch (InterruptedException expected) {
+                return; // stop()
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "decoder failed", e);
+            }
+            if (stopped) {
+                return;
+            }
+            queue.clear();
+            needKeyframe = true;
+            try {
+                Thread.sleep(Math.min(5_000, 250L << Math.min(failures++, 5)));
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    private long shown;
+
+    /** Runs one codec until stop() or a failure; returns how many pictures it showed. */
+    private long decode() throws IOException, InterruptedException {
         MediaCodec codec = null;
+        long before = shown;
         try {
             MediaFormat format =
                     MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, 1280, 720);
@@ -81,7 +111,6 @@ public final class LiveDecoder {
             codec.start();
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             byte[] pending = null;
-            long shown = 0;
             while (!stopped) {
                 if (pending == null) {
                     pending = queue.poll(5, TimeUnit.MILLISECONDS);
@@ -105,23 +134,24 @@ public final class LiveDecoder {
                 while ((out = codec.dequeueOutputBuffer(info, 0)) != MediaCodec.INFO_TRY_AGAIN_LATER) {
                     if (out >= 0) {
                         codec.releaseOutputBuffer(out, true);
-                        if (++shown % 150 == 1) {
-                            Log.i(TAG, "pictures shown=" + shown);
-                        }
+                        shown++;
                     } else if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         report(codec.getOutputFormat());
                     }
                 }
             }
-        } catch (InterruptedException expected) {
-            // stop()
-        } catch (IOException | RuntimeException e) {
-            Log.e(TAG, "decoder failed", e);
+        } catch (RuntimeException e) {
+            if (shown > before) {
+                Log.e(TAG, "decoder failed", e);
+                return shown - before;
+            }
+            throw e;
         } finally {
             if (codec != null) {
                 codec.release();
             }
         }
+        return shown - before;
     }
 
     private void report(MediaFormat format) {

@@ -13,8 +13,9 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Draw a path, watch the gimbal follow it, play it back. The pad is a map of the gimbal's whole range:
- * left to right is its pan from stop to stop, bottom to top its tilt from lowest to highest.
+ * Draw a path, watch the gimbal follow it, play it back. The pad is a map of everywhere the gimbal may be
+ * sent: left to right is its pan from one end to the other, bottom to top its tilt. Nothing outside that
+ * can be drawn.
  */
 final class PathFollower {
     static final float PAN_MIN = -48;
@@ -23,7 +24,7 @@ final class PathFollower {
     static final float TILT_MAX = 70;
     /**
      * Paths and live following stay this far inside the gimbal's mechanical stops. Asking for the very end of
-     * the range makes the motor press on its stop and stutter, so that last strip cannot be drawn on.
+     * the range makes the motor press on its stop and stutter, so that last strip is not part of the pad.
      */
     static final float PAN_MARGIN = 10;
     static final float TILT_MARGIN = 8;
@@ -80,8 +81,8 @@ final class PathFollower {
         pad.setPoints(points);
         pad.setListener(new PathPad.Listener() {
             @Override public void onDown(float rawX, float rawY) {
-                float x = clampX(rawX);
-                float y = clampY(rawY);
+                float x = clamp(rawX);
+                float y = clamp(rawY);
                 stopPlayback(true);
                 points.clear();
                 drawing = true;
@@ -94,8 +95,8 @@ final class PathFollower {
                 if (!drawing) {
                     return;
                 }
-                float x = clampX(rawX);
-                float y = clampY(rawY);
+                float x = clamp(rawX);
+                float y = clamp(rawY);
                 float[] last = points.get(points.size() - 1);
                 if (Math.abs(last[0] - x) + Math.abs(last[1] - y) < 0.004f) {
                     return;
@@ -185,45 +186,32 @@ final class PathFollower {
         }
     }
 
+    /** The ends of what can be drawn: the left, right, bottom and top edges of the pad. */
+    static final float PAN_LOW = PAN_MIN + PAN_MARGIN;
+    static final float PAN_HIGH = PAN_MAX - PAN_MARGIN;
+    static final float TILT_LOW = TILT_MIN + TILT_MARGIN;
+    static final float TILT_HIGH = TILT_MAX - TILT_MARGIN;
+
+    /** Where a pan angle sits across the pad; an angle beyond the ends shows at the edge. */
     static float xOf(float pan) {
-        return (pan - PAN_MIN) / (PAN_MAX - PAN_MIN);
+        return clamp((pan - PAN_LOW) / (PAN_HIGH - PAN_LOW));
     }
 
     static float yOf(float tilt) {
-        return (tilt - TILT_MIN) / (TILT_MAX - TILT_MIN);
+        return clamp((tilt - TILT_LOW) / (TILT_HIGH - TILT_LOW));
     }
 
-    /** The usable part of the pad, 0..1 across, inside the margins. */
-    static float safeX0() {
-        return PAN_MARGIN / (PAN_MAX - PAN_MIN);
+    /** A finger outside the pad counts as its nearest edge. */
+    static float clamp(float v) {
+        return Math.max(0, Math.min(1, v));
     }
 
-    static float safeX1() {
-        return 1 - PAN_MARGIN / (PAN_MAX - PAN_MIN);
+    static float panOf(float x) {
+        return PAN_LOW + clamp(x) * (PAN_HIGH - PAN_LOW);
     }
 
-    static float safeY0() {
-        return TILT_MARGIN / (TILT_MAX - TILT_MIN);
-    }
-
-    static float safeY1() {
-        return 1 - TILT_MARGIN / (TILT_MAX - TILT_MIN);
-    }
-
-    static float clampX(float x) {
-        return Math.max(safeX0(), Math.min(safeX1(), x));
-    }
-
-    static float clampY(float y) {
-        return Math.max(safeY0(), Math.min(safeY1(), y));
-    }
-
-    private static float panOf(float x) {
-        return PAN_MIN + clampX(x) * (PAN_MAX - PAN_MIN);
-    }
-
-    private static float tiltOf(float y) {
-        return TILT_MIN + clampY(y) * (TILT_MAX - TILT_MIN);
+    static float tiltOf(float y) {
+        return TILT_LOW + clamp(y) * (TILT_HIGH - TILT_LOW);
     }
 
     /**

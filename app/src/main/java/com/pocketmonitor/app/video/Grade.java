@@ -99,6 +99,60 @@ public final class Grade {
         picks.get(index).amount[channel] = Math.max(lo, Math.min(100, amount));
     }
 
+    void write(java.io.DataOutput out) throws java.io.IOException {
+        for (int v : value) {
+            out.writeShort(v);
+        }
+        for (int[] band : mix) {
+            for (int v : band) {
+                out.writeShort(v);
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            out.writeShort(tintHue[i]);
+            out.writeShort(tintSat[i]);
+        }
+        out.writeShort(balance);
+        out.writeByte(picks.size());
+        for (Pick p : picks) {
+            out.writeFloat(p.h0);
+            out.writeFloat(p.s0);
+            out.writeFloat(p.v0);
+            out.writeInt(p.color);
+            for (int v : p.amount) {
+                out.writeShort(v);
+            }
+        }
+    }
+
+    void read(java.io.DataInput in) throws java.io.IOException {
+        for (int i = 0; i < COUNT; i++) {
+            value[i] = in.readShort();
+        }
+        for (int[] band : mix) {
+            for (int i = 0; i < band.length; i++) {
+                band[i] = in.readShort();
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            tintHue[i] = in.readShort();
+            tintSat[i] = in.readShort();
+        }
+        balance = in.readShort();
+        picks.clear();
+        for (int n = in.readByte(); n > 0; n--) {
+            Pick p = new Pick();
+            p.h0 = in.readFloat();
+            p.s0 = in.readFloat();
+            p.v0 = in.readFloat();
+            p.color = in.readInt();
+            for (int i = 0; i < p.amount.length; i++) {
+                p.amount[i] = in.readShort();
+            }
+            picks.add(p);
+        }
+    }
+
     /** An independent copy, so a table can be baked on another thread while the sliders keep moving. */
     public Grade copy() {
         Grade g = new Grade();

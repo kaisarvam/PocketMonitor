@@ -193,7 +193,7 @@ public final class TrackingOverlay extends View {
 
     private float[] faceAt(float x, float y) {
         for (float[] f : faces) {
-            if (Math.abs(x - f[0]) <= f[2] / 2 && Math.abs(y - f[1]) <= f[3] / 2) {
+            if (!underControls(f) && Math.abs(x - f[0]) <= f[2] / 2 && Math.abs(y - f[1]) <= f[3] / 2) {
                 return f;
             }
         }
@@ -295,7 +295,8 @@ public final class TrackingOverlay extends View {
         paint.setColor(0xFFFFFFFF);
         for (float[] face : faces) {
             // The subject already being followed needs no second box.
-            if (box == null || Math.hypot(face[0] - box[0], face[1] - box[1]) > face[2]) {
+            if ((box == null || Math.hypot(face[0] - box[0], face[1] - box[1]) > face[2])
+                    && !underControls(face)) {
                 draw(canvas, face);
             }
         }
@@ -317,7 +318,7 @@ public final class TrackingOverlay extends View {
         String text = hint != null ? hint
                 : state == TRACKING ? "Tracking · tap ✕ to stop"
                 : state == SEARCHING ? "Looking for the subject…"
-                : !faces.isEmpty() ? "Tap a face to track it" : null;
+                : offerHint() ? "Tap a face to track it" : null;
         if (text != null) {
             paint.setStyle(Paint.Style.FILL);
             paint.setTextSize(16 * density);
@@ -327,6 +328,48 @@ public final class TrackingOverlay extends View {
             canvas.drawText(text, getWidth() / 2f, 58 * density, paint);
             paint.clearShadowLayer();
         }
+    }
+
+    private long facesSince;
+
+    /** The "tap a face" line shows for a few seconds when faces appear, then stays out of the way. */
+    private boolean offerHint() {
+        long now = SystemClock.elapsedRealtime();
+        boolean offered = false;
+        for (float[] face : faces) {
+            offered |= !underControls(face);
+        }
+        if (!offered) {
+            if (now - facesSince > 10_000) {
+                facesSince = 0;
+            }
+            return false;
+        }
+        if (facesSince == 0) {
+            facesSince = now;
+        }
+        return now - facesSince < 3_000;
+    }
+
+    /** A suggested face behind a button or panel would look like part of it, so it is not offered. */
+    private boolean underControls(float[] face) {
+        if (!(getParent() instanceof android.view.ViewGroup)) {
+            return false;
+        }
+        android.view.ViewGroup parent = (android.view.ViewGroup) getParent();
+        android.graphics.RectF mine = new android.graphics.RectF(
+                getLeft() + (face[0] - face[2] / 2) * getWidth(), getTop() + (face[1] - face[3] / 2) * getHeight(),
+                getLeft() + (face[0] + face[2] / 2) * getWidth(), getTop() + (face[1] + face[3] / 2) * getHeight());
+        for (int i = parent.indexOfChild(this) + 1; i < parent.getChildCount(); i++) {
+            View control = parent.getChildAt(i);
+            boolean fullScreen = control.getWidth() > parent.getWidth() * 0.9f
+                    && control.getHeight() > parent.getHeight() * 0.25f;
+            if (control.getVisibility() == VISIBLE && control.getId() != R.id.bottomShade && !fullScreen
+                    && mine.intersects(control.getLeft(), control.getTop(), control.getRight(), control.getBottom())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void draw(Canvas canvas, float[] b) {
