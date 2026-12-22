@@ -17,7 +17,7 @@ Checked on an Osmo Pocket 4 Pro with a Xiaomi Mi Pad 6.
 | Gallery, playback, photo viewer | Confirmed |
 | LUT preview, grading, save with LUT | Confirmed |
 | Gallery favorites and multi-select | Confirmed |
-| Delete on the camera | Confirmation dialog confirmed; deletion untested |
+| Delete on the camera | Confirmed |
 | Background downloads and notification | Untested |
 | Grade presets, per-clip edits, copy and paste | Untested |
 | Reconnect after a Wi-Fi drop, reopen from Home | Confirmed |

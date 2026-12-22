@@ -325,7 +325,10 @@ public class MainActivity extends Activity
 
     private boolean clean;
 
-    /** Hides everything over the picture except the shutter. */
+    /**
+     * Clears the picture of menus and readouts. What moves the camera stays: the shutter, both sticks, the
+     * zoom row and the two centring buttons.
+     */
     private void clean(boolean on) {
         clean = on;
         if (on) {
@@ -333,8 +336,7 @@ public class MainActivity extends Activity
             findViewById(R.id.drawPath).setActivated(false);
             CameraControls.dismissPanel();
         }
-        for (int id : new int[] {R.id.topBar, R.id.gauges, R.id.modes, R.id.joystick, R.id.zoomStick,
-                R.id.floatRow, R.id.rail, R.id.zoomBox, R.id.bottomShade}) {
+        for (int id : new int[] {R.id.topBar, R.id.gauges, R.id.modes, R.id.rail, R.id.drawPath}) {
             findViewById(id).setVisibility(on ? View.GONE : View.VISIBLE);
         }
         findViewById(R.id.cleanBar).setVisibility(on ? View.VISIBLE : View.GONE);
