@@ -74,6 +74,10 @@ public class MainActivity extends Activity
     private LutSurfaceView surface;
     private LutPanel lutPanel;
     private com.pocketmonitor.app.moves.MoveGuide moves;
+    private final SoftStick softStick = new SoftStick();
+    private boolean steering;
+    private long steered;
+    private final Runnable steer = this::steerGimbal;
     private Button lutChip;
     private TextView info;
     private Button record;
@@ -167,10 +171,7 @@ public class MainActivity extends Activity
         });
         View gallerySheet = findViewById(R.id.gallery);
         moves = new com.pocketmonitor.app.moves.MoveGuide(this, (android.view.ViewGroup) gallerySheet.getParent(),
-                gallerySheet, (follow, speed, factor) -> {
-                    controls.setGimbal(follow, speed);
-                    zoom.choose(factor);
-                });
+                gallerySheet, moveCamera());
         findViewById(R.id.lookFront).setOnClickListener(v -> centerGimbal(false));
         findViewById(R.id.lookBack).setOnClickListener(v -> centerGimbal(true));
         findViewById(R.id.leave).setOnClickListener(v -> {
@@ -189,17 +190,27 @@ public class MainActivity extends Activity
                 datalink.send(command);
             }
         });
+        zoom.onTouched(() -> moves.interrupt());
         this.<Joystick>findViewById(R.id.joystick).setListener((x, y) -> {
-            if (datalink != null) {
-                if (paths != null) {
-                    paths.interrupt();
-                }
-                datalink.send(CameraSettings.gimbalStick(x, y));
+            if (x != 0 || y != 0) {
+                paths.interrupt();
+                moves.interrupt();
+            }
+            softStick.push(x, y);
+            if (!steering) {
+                steering = true;
+                steered = android.os.SystemClock.uptimeMillis();
+                steer.run();
             }
         });
         Joystick zoomStick = findViewById(R.id.zoomStick);
         zoomStick.setVertical();
-        zoomStick.setListener((x, y) -> zoom.stick(y));
+        zoomStick.setListener((x, y) -> {
+            if (y != 0) {
+                moves.interrupt();
+            }
+            zoom.stick(y);
+        });
         gallery = new Gallery(this, findViewById(R.id.gallery), new Gallery.Camera() {
             @Override public void send(DumlFrame command) {
                 if (datalink != null) {
@@ -402,6 +413,9 @@ public class MainActivity extends Activity
         super.onStop();
         if (paths != null) {
             paths.halt();
+        }
+        if (moves != null) {
+            moves.interrupt();
         }
         ble.stopScan();
     }
@@ -737,10 +751,71 @@ public class MainActivity extends Activity
         }
     }
 
-    private float lastYaw = Float.NaN;
 
+    private float lastYaw = Float.NaN;
     private boolean centering;
     private PathFollower paths;
+
+    /** Sends the softened joystick to the gimbal until it has come to rest. */
+    private void steerGimbal() {
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean moving = softStick.step(Math.min(0.2, (now - steered) / 1000.0),
+                reported == null ? Float.NaN : reported.pan, reported == null ? Float.NaN : reported.tilt);
+        steered = now;
+        if (datalink == null) {
+            softStick.stop();
+            moving = false;
+        } else {
+            datalink.send(CameraSettings.gimbalStick(softStick.x, softStick.y));
+        }
+        if (moving) {
+            handler.postDelayed(steer, 40);
+        } else {
+            steering = false;
+        }
+    }
+
+    /** The camera as the special moves drive it. */
+    private com.pocketmonitor.app.moves.MoveGuide.Camera moveCamera() {
+        return new com.pocketmonitor.app.moves.MoveGuide.Camera() {
+            @Override public void setUp(int follow, int speed, double factor) {
+                if (paths != null) {
+                    paths.halt();
+                }
+                controls.setGimbal(follow, speed);
+                zoom.set(factor);
+            }
+
+            @Override public void point(float pan, float tilt, int tenths) {
+                if (datalink != null) {
+                    datalink.send(CameraSettings.gimbalAngle(pan, tilt, tenths));
+                }
+            }
+
+            @Override public void zoomTo(double factor) {
+                zoom.set(factor);
+            }
+
+            @Override public void halt() {
+                if (datalink != null) {
+                    datalink.send(CameraSettings.gimbalStop());
+                }
+            }
+
+            @Override public float pan() {
+                return reported == null ? Float.NaN : reported.pan;
+            }
+
+            @Override public float tilt() {
+                return reported == null ? Float.NaN : reported.tilt;
+            }
+
+            @Override public double zoom() {
+                return reported == null || reported.zoomLens <= 0 ? Double.NaN
+                        : CameraSettings.zoomFactor(reported.zoomLens);
+            }
+        };
+    }
 
     private void send(int action) {
         if (datalink != null) {
@@ -756,6 +831,8 @@ public class MainActivity extends Activity
             return;
         }
         centering = true;
+        paths.halt();
+        moves.interrupt();
         Button front = findViewById(R.id.lookFront);
         Button rear = findViewById(R.id.lookBack);
         Button pressed = back ? rear : front;
@@ -814,10 +891,10 @@ public class MainActivity extends Activity
         if (gallery != null) {
             gallery.setColorMode(camera.colorMode);
         }
-        lastYaw = camera.yawRaw;
         recording = camera.recording;
         controls.update(camera);
         zoom.update(camera.zoomLens);
+        lastYaw = camera.yawRaw;
         if (!Float.isNaN(camera.pan)) {
             rollBar.setValue(camera.roll);
             panBar.setValue(camera.pan);

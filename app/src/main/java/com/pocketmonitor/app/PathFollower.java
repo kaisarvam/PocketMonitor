@@ -18,28 +18,26 @@ import java.util.function.Consumer;
  * can be drawn.
  */
 final class PathFollower {
+    /** The gimbal's mechanical stops, and how far inside them the app stays. */
     static final float PAN_MIN = -48;
     static final float PAN_MAX = 225;
     static final float TILT_MIN = -44;
     static final float TILT_MAX = 70;
-    /**
-     * Paths and live following stay this far inside the gimbal's mechanical stops. Asking for the very end of
-     * the range makes the motor press on its stop and stutter, so that last strip is not part of the pad.
-     */
     static final float PAN_MARGIN = 10;
     static final float TILT_MARGIN = 8;
-    private static final long LIVE_MS = 100;
-    private static final long TICK_MS = 200;
+    private static final long TICK_MS = 100;
     /** Seconds for the whole path; 0 is Auto, which picks a slow, smooth pace from the path's length. */
     private static final int[] LENGTHS = {0, 5, 10, 15, 20, 30, 45, 60, 90, 120};
-    /** Auto pace in degrees per second: unhurried, like a camera operator's pan. */
-    private static final float AUTO_SPEED = 7;
-    /** The fastest the path may ask the gimbal to move, in degrees per second, whatever the chosen time. */
-    private static final float MAX_SPEED = 40;
-    /** Live following ignores a finger moving faster than this (degrees per second of gimbal travel). */
-    private static final float LIVE_MAX_FINGER_SPEED = 45;
-    /** Live commands never ask for more than this speed either. */
-    private static final float LIVE_MAX_SPEED = 45;
+    /** Auto pace in degrees per second: slow enough for the gimbal to trace every bend. */
+    private static final float AUTO_SPEED = 2;
+    /** The fastest a chosen time may drive the path, in degrees per second. */
+    private static final float MAX_SPEED = 6;
+    /** While drawing, the gimbal follows along the line no faster than this. */
+    private static final float LIVE_SPEED = 4;
+    /** This close to the end of the path, in degrees, the way back is along the line. */
+    private static final double AT_END = 4;
+    /** How far ahead each command aims, to allow for the time the gimbal takes to arrive. */
+    private static final double AHEAD = 0.2;
 
     private final Consumer<DumlFrame> send;
     private final PathPad pad;
@@ -48,25 +46,21 @@ final class PathFollower {
     private final Button loop;
     private final Button live;
     private boolean liveOn = true;
-    private float liveX = Float.NaN;
-    private float liveY = Float.NaN;
-    private long liveAt;
+    private PathTrack track;
+    private boolean gliding;
+    private long stepped;
+    private final Runnable glide = this::glide;
     private final android.content.Context context;
     private final TextView time;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<float[]> points = new ArrayList<>(); // x, y: 0..1 across the pad
-    private float[][] plan;      // smoothed pan, tilt samples
-    private float[] arc;         // cumulative degrees along the plan
-    private float planLength;
     private float lastPan = Float.NaN;
     private float lastTilt = Float.NaN;
     private int length;
     private boolean looping;
     private boolean playing;
     private boolean drawing;
-    private long lastSent;
-    private long playStart;
-    private float playSeconds;
+    private float pace;
 
     PathFollower(Consumer<DumlFrame> send, PathPad pad, View box, Button play, Button clear, Button loop,
             Button live, Button less, TextView time, Button more) {
@@ -87,7 +81,6 @@ final class PathFollower {
                 points.clear();
                 drawing = true;
                 points.add(new float[] {x, y});
-                liveX = Float.NaN;
                 follow(x, y);
             }
 
@@ -187,10 +180,10 @@ final class PathFollower {
     }
 
     /** The ends of what can be drawn: the left, right, bottom and top edges of the pad. */
-    static final float PAN_LOW = PAN_MIN + PAN_MARGIN;
-    static final float PAN_HIGH = PAN_MAX - PAN_MARGIN;
-    static final float TILT_LOW = TILT_MIN + TILT_MARGIN;
-    static final float TILT_HIGH = TILT_MAX - TILT_MARGIN;
+    static final float PAN_LOW = CameraSettings.PAN_LOW;
+    static final float PAN_HIGH = CameraSettings.PAN_HIGH;
+    static final float TILT_LOW = CameraSettings.TILT_LOW;
+    static final float TILT_HIGH = CameraSettings.TILT_HIGH;
 
     /** Where a pan angle sits across the pad; an angle beyond the ends shows at the edge. */
     static float xOf(float pan) {
@@ -214,161 +207,131 @@ final class PathFollower {
         return TILT_LOW + clamp(y) * (TILT_HIGH - TILT_LOW);
     }
 
-    /**
-     * While drawing, the gimbal goes where the finger is, if Live follow is on. A finger that is moving
-     * fast is skipped entirely (the path is still recorded), and no command ever asks for more than
-     * {@link #LIVE_MAX_SPEED} degrees per second, so a quick scribble cannot work the gimbal hard.
-     */
+    /** While drawing, the gimbal traces the line behind the finger, if Live follow is on. */
     private void follow(float x, float y) {
         if (!liveOn || playing) {
             return;
         }
-        long now = SystemClock.uptimeMillis();
-        if (now - lastSent < LIVE_MS) {
+        if (track == null || !gliding) {
+            // It first travels from where it is to where the line begins.
+            track = Float.isNaN(lastPan) ? new PathTrack(panOf(x), tiltOf(y)) : new PathTrack(lastPan, lastTilt);
+        }
+        track.add(panOf(x), tiltOf(y));
+        if (!gliding) {
+            gliding = true;
+            stepped = SystemClock.uptimeMillis();
+            handler.postDelayed(glide, TICK_MS);
+        }
+    }
+
+    private void glide() {
+        advance(LIVE_SPEED);
+        if (!drawing && track.finished()) {
+            gliding = false;
             return;
         }
-        float pan = panOf(x);
-        float tilt = tiltOf(y);
-        if (!Float.isNaN(liveX)) {
-            float travel = Math.max(Math.abs(pan - panOf(liveX)), Math.abs(tilt - tiltOf(liveY)));
-            float seconds = Math.max(0.001f, (now - liveAt) / 1000f);
-            liveX = x;
-            liveY = y;
-            liveAt = now;
-            if (travel / seconds > LIVE_MAX_FINGER_SPEED) {
-                return; // drawing fast: skip, do not chase it
-            }
-        } else {
-            liveX = x;
-            liveY = y;
-            liveAt = now;
-        }
-        lastSent = now;
-        float dist = Float.isNaN(lastPan) ? 10 : Math.max(Math.abs(pan - lastPan), Math.abs(tilt - lastTilt));
-        int tenths = (int) Math.ceil(dist / LIVE_MAX_SPEED * 10);
-        send.accept(CameraSettings.gimbalAngle(pan, tilt, Math.max(2, Math.min(100, tenths))));
+        handler.postDelayed(glide, TICK_MS);
     }
 
-    /** The drawn line, smoothed so a shaky finger becomes a flowing move, and measured in degrees. */
-    private void buildPlan() {
+    /** Sends the gimbal the next point of the line. */
+    private void advance(float speed) {
+        long now = SystemClock.uptimeMillis();
+        double seconds = Math.min(0.3, (now - stepped) / 1000.0);
+        stepped = now;
+        boolean resting = track.finished();
+        double[] at = track.step(seconds, speed, AHEAD);
+        if (!resting) {
+            send.accept(CameraSettings.gimbalAngle(at[0], at[1], 2));
+            pad.setTarget(xOf((float) at[0]), yOf((float) at[1]));
+        }
+    }
+
+    /** The drawn line in degrees, with only the shake of the finger taken out of it. */
+    private PathTrack drawn() {
         int n = points.size();
-        float[][] p = new float[n][2];
+        PathTrack line = null;
         for (int i = 0; i < n; i++) {
-            p[i][0] = panOf(points.get(i)[0]);
-            p[i][1] = tiltOf(points.get(i)[1]);
-        }
-        for (int pass = 0; pass < 4; pass++) {
-            float[][] q = new float[n][2];
-            for (int i = 0; i < n; i++) {
-                int a = Math.max(0, i - 2);
-                int b = Math.min(n - 1, i + 2);
-                float sx = 0;
-                float sy = 0;
-                for (int k = a; k <= b; k++) {
-                    sx += p[k][0];
-                    sy += p[k][1];
-                }
-                q[i][0] = sx / (b - a + 1);
-                q[i][1] = sy / (b - a + 1);
+            float[] a = points.get(Math.max(0, i - 1));
+            float[] b = points.get(i);
+            float[] c = points.get(Math.min(n - 1, i + 1));
+            boolean end = i == 0 || i == n - 1;
+            float pan = panOf(end ? b[0] : (a[0] + 6 * b[0] + c[0]) / 8);
+            float tilt = tiltOf(end ? b[1] : (a[1] + 6 * b[1] + c[1]) / 8);
+            if (line == null) {
+                line = new PathTrack(pan, tilt);
+            } else {
+                line.add(pan, tilt);
             }
-            q[0] = p[0];
-            q[n - 1] = p[n - 1];
-            p = q;
         }
-        plan = p;
-        arc = new float[n];
-        for (int i = 1; i < n; i++) {
-            arc[i] = arc[i - 1] + (float) Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
-        }
-        planLength = arc[n - 1];
-    }
-
-    private float[] planAt(float distance) {
-        int i = 1;
-        while (i < plan.length - 1 && arc[i] < distance) {
-            i++;
-        }
-        float span = Math.max(0.0001f, arc[i] - arc[i - 1]);
-        float f = Math.max(0, Math.min(1, (distance - arc[i - 1]) / span));
-        return new float[] {plan[i - 1][0] + (plan[i][0] - plan[i - 1][0]) * f,
-            plan[i - 1][1] + (plan[i][1] - plan[i - 1][1]) * f};
-    }
-
-    /** How far along the path (0..1) at fraction {@code u} of the time: eases in and out, steady between. */
-    private static float eased(float u) {
-        float a = 0.18f; // share of the time spent speeding up, and again slowing down
-        float peak = 1 / (1 - a);
-        if (u < a) {
-            return peak * u * u / (2 * a);
-        }
-        if (u > 1 - a) {
-            float r = 1 - u;
-            return 1 - peak * r * r / (2 * a);
-        }
-        return peak * (u - a / 2);
+        return line;
     }
 
     private void startPlayback() {
         if (points.size() < 2) {
             return;
         }
-        buildPlan();
-        float wanted = LENGTHS[length] > 0 ? LENGTHS[length]
-                : Math.max(4, Math.min(120, planLength / AUTO_SPEED));
-        float safest = planLength / MAX_SPEED;
-        playSeconds = Math.max(wanted, safest);
-        if (playSeconds > wanted + 0.4f) {
-            android.widget.Toast.makeText(context, "Slowed to " + Math.round(playSeconds)
+        double length = drawn().length();
+        float wanted = LENGTHS[this.length] > 0 ? LENGTHS[this.length] : (float) length / AUTO_SPEED;
+        float safest = (float) length / MAX_SPEED;
+        pace = (float) length / Math.max(1, Math.max(wanted, safest));
+        if (safest > wanted + 0.4f) {
+            android.widget.Toast.makeText(context, "Slowed to " + Math.round(safest)
                     + " s: the gimbal should not go faster than that along this path",
                     android.widget.Toast.LENGTH_LONG).show();
         }
         playing = true;
+        gliding = false;
+        handler.removeCallbacksAndMessages(null);
         updateButtons();
         goToStart();
     }
 
-    /** Glides to where the path begins before it starts, so the move never begins with a jump. */
+    /**
+     * Back to where the path begins, at the pace it is played. Looping, it retraces the line from the far
+     * end; otherwise it goes there directly.
+     */
     private void goToStart() {
-        float pan = plan[0][0];
-        float tilt = plan[0][1];
-        float dist = Float.isNaN(lastPan) ? 30 : Math.max(Math.abs(pan - lastPan), Math.abs(tilt - lastTilt));
-        float seconds = Math.max(1.5f, Math.min(8, dist / 12));
-        send.accept(CameraSettings.gimbalAngle(pan, tilt, Math.round(seconds * 10)));
-        pad.setTarget(points.get(0)[0], points.get(0)[1]);
-        handler.postDelayed(() -> {
-            playStart = SystemClock.uptimeMillis();
-            tick();
-        }, (long) (seconds * 1000) + 600);
+        PathTrack back = drawn().reversed();
+        double[] end = back.at(0);
+        if (!looping || Float.isNaN(lastPan) || Math.hypot(lastPan - end[0], lastTilt - end[1]) > AT_END) {
+            float x = points.get(0)[0];
+            float y = points.get(0)[1];
+            back = Float.isNaN(lastPan) ? new PathTrack(panOf(x), tiltOf(y)) : new PathTrack(lastPan, lastTilt);
+            back.add(panOf(x), tiltOf(y));
+        }
+        track = back;
+        stepped = SystemClock.uptimeMillis();
+        walk(pace, () -> handler.postDelayed(this::playForward, 800));
     }
 
-    private void tick() {
+    private void playForward() {
+        track = drawn();
+        stepped = SystemClock.uptimeMillis();
+        walk(pace, () -> handler.postDelayed(() -> {
+            if (looping) {
+                goToStart();
+            } else {
+                stopPlayback(false);
+            }
+        }, 800));
+    }
+
+    private void walk(float speed, Runnable then) {
         if (!playing) {
             return;
         }
-        float elapsed = (SystemClock.uptimeMillis() - playStart) / 1000f + TICK_MS / 1000f;
-        float u = Math.min(1, elapsed / playSeconds);
-        float[] at = planAt(eased(u) * planLength);
-        send.accept(CameraSettings.gimbalAngle(at[0], at[1], 4));
-        pad.setTarget(xOf(at[0]), yOf(at[1]));
-        if (u >= 1) {
-            handler.postDelayed(() -> {
-                if (!playing) {
-                    return;
-                }
-                if (looping) {
-                    goToStart();
-                } else {
-                    stopPlayback(false);
-                }
-            }, 800);
-            return;
+        advance(speed);
+        if (track.finished()) {
+            then.run();
+        } else {
+            handler.postDelayed(() -> walk(speed, then), TICK_MS);
         }
-        handler.postDelayed(this::tick, TICK_MS);
     }
 
     private void stopPlayback(boolean halt) {
         boolean was = playing;
         playing = false;
+        gliding = false;
         handler.removeCallbacksAndMessages(null);
         pad.setTarget(Float.NaN, Float.NaN);
         if (was && halt) {

@@ -49,6 +49,17 @@ public final class Move {
     public int follow;
     public int speed;
     public double zoom = 1;
+    /** How high the camera points while filming, in degrees above level. */
+    public double tilt;
+    /** The turn the gimbal makes by itself, in degrees to the right of where it started; 0 to 0 holds. */
+    public double panFrom;
+    public double panTo;
+    /** How long the camera's own part takes. */
+    public double seconds = 8;
+    /** The zoom the camera ends on, when it zooms by itself; the same as {@link #zoom} otherwise. */
+    public double zoomTo = 1;
+    /** What the camera does during the move, in words. */
+    public String cameraPart = "holds steady and level while you move.";
     public String[] before;
     public Step[] steps;
     /** True when the map is drawn from the side, to show height. */
@@ -56,6 +67,11 @@ public final class Move {
     /** Things standing near the camera: {x, z, width, height}. */
     double[][] blocks = new double[0][];
     Path path;
+
+    /** True when the gimbal or the zoom moves by itself, so there is something to start. */
+    public boolean moves() {
+        return panFrom != panTo || zoomTo != zoom;
+    }
 
     /** The pose {@code progress} (0..1) of the way through the move, eased in and out. */
     public Pose pose(double progress) {

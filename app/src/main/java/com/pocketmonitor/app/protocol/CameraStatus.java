@@ -95,9 +95,10 @@ public final class CameraStatus {
             // reports 180..225 as -180..-135, so unwrap those onto the end of the arc.
             // Readings in the gap beyond the stops (-135..-48) belong to the nearer end, never the far one.
             float unwrapped = yaw < -91.5f ? yaw + 360 : yaw;
-            float newPan = Math.round(Math.max(-48f, Math.min(225f, unwrapped)));
+            // Kept to the tenth of a degree the camera sends, so a path is followed from where the head really is.
+            float newPan = Math.round(Math.max(-48f, Math.min(225f, unwrapped)) * 10) / 10f;
             float newRoll = Math.round((short) ((p[2] & 0xFF) | (p[3] << 8)) / 10f);
-            float newTilt = Math.round(-(short) ((p[20] & 0xFF) | (p[21] << 8)) / 10f);
+            float newTilt = -(short) ((p[20] & 0xFF) | (p[21] << 8)) / 10f;
             boolean changed = newPan != pan || newTilt != tilt || newRoll != roll;
             roll = newRoll;
             pan = newPan;

@@ -55,6 +55,23 @@ public class MovesTest {
         return Math.abs(x - wall[0]) < wall[2] / 2;
     }
 
+    @Test public void theCameraPartStaysInsideTheGimbalsTravel() {
+        for (Move move : Moves.ALL) {
+            for (double pan : new double[] {-48, 0, 180, 225}) {
+                CameraMove path = new CameraMove(move, pan);
+                for (int i = 0; i <= 10; i++) {
+                    assertTrue(move.name, path.pan(i / 10.0) >= CameraMove.PAN_LOW);
+                    assertTrue(move.name, path.pan(i / 10.0) <= CameraMove.PAN_HIGH);
+                }
+            }
+        }
+        CameraMove parallax = new CameraMove(named("Parallax"), 0);
+        assertEquals(24, parallax.pan(0), 0.01);
+        assertEquals(-24, parallax.pan(1), 0.01);
+        assertEquals(3, new CameraMove(named("Dolly zoom"), 0).zoom(1), 0.01);
+        assertTrue(!named("Push in").moves());
+    }
+
     @Test public void timelineTypesEachStepAndFinishesTheMove() {
         for (Move move : Moves.ALL) {
             for (int i = 0; i < move.steps.length; i++) {

@@ -8,6 +8,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 - The name of the applied LUT in the top bar
 - Special moves: an animated guide to ten gimbal moves, with typed instructions, checks before you
   start, one-tap camera setup and a reminder that stays on the live view while filming
+- The camera's part of a special move: it turns or zooms for you while you walk
+
+### Changed
+- Smoother, slower zoom from the joystick, slider and buttons
+- Smoother, slower gimbal movement with the joystick, drawn paths and special moves
+- A drawn path is traced along its line, and Loop retraces it on the way back
+- A compact move reminder at the bottom, clear of the picture
+
+### Fixed
+- Nothing the app sends can push the gimbal against the ends of its travel
 
 ## [0.1.1] - 2026-12-22
 

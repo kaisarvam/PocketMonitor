@@ -143,8 +143,8 @@ public final class Moves {
         Move move = move("Parallax", "Slide past something close to give the picture depth.", EASY,
                 FOLLOW, SLOW, new String[] {"Pick something to shoot past: a plant, a post or a railing.",
                     "Check that your sideways path is clear."},
-                steps("Put the close object between you and your subject, then start recording.",
-                        "Slide sideways slowly while turning your wrist to keep the subject in the middle.",
+                steps("Put the close object between you and your subject. Start recording, then tap Start move.",
+                        "Slide slowly to the right without turning your wrist. The gimbal keeps the subject in view.",
                         "The close object sweeps past quickly and the background slowly. That is the depth.",
                         "Stop gently and hold for two seconds."),
                 (t, p) -> {
@@ -152,6 +152,13 @@ public final class Moves {
                     p.camZ = -4;
                 });
         move.blocks = new double[][] {{-0.8, -2, 0.16, 1.9}, {0.95, -2.2, 0.16, 1.5}};
+        // The angle to the subject, 4 m away, from 1.8 m to each side.
+        move.panFrom = 24;
+        move.panTo = -24;
+        move.seconds = 12;
+        move.steps[1] = new Move.Step(move.steps[1].text, 0, 0.5, 6);
+        move.steps[2] = new Move.Step(move.steps[2].text, 0.5, 1, 6);
+        move.cameraPart = "turns by itself to hold the subject, over 12 seconds, as you slide to the right.";
         return move;
     }
 
@@ -168,16 +175,18 @@ public final class Moves {
                     p.aimY = 0.8;
                 });
         move.sideMap = true;
+        move.tilt = 8;
+        move.cameraPart = "points slightly upwards and holds there while you walk.";
         return move;
     }
 
     private static Move dollyZoom() {
-        return move("Dolly zoom", "The subject stays the same size while the background closes in.", PRACTICE,
+        Move move = move("Dolly zoom", "The subject stays the same size while the background closes in.", PRACTICE,
                 TILT_LOCKED, SLOW, new String[] {CLEAR_BEHIND,
                     "Use a background with depth, such as a corridor or a row of trees.",
                     "Practise once without recording to match your pace to the zoom."},
-                steps("Stand about 2.5 m from your subject at 1× zoom and start recording.",
-                        "Walk back slowly while pushing the zoom stick up very gently.",
+                steps("Stand about 2.5 m from your subject. Start recording, then tap Start move.",
+                        "Walk back very slowly and evenly, about 5 m in 14 seconds, while the camera zooms in.",
                         "Keep the subject exactly the same size in the picture the whole way.",
                         "Stop at about 7.5 m and 3× zoom, and hold for two seconds."),
                 (t, p) -> {
@@ -185,5 +194,12 @@ public final class Moves {
                     p.camZ = -(2.5 + 5 * t);
                     p.zoom = -p.camZ / 2.5;
                 });
+        move.zoomTo = 3;
+        move.seconds = 14;
+        // The animation walks at the same pace as the camera zooms.
+        move.steps[1] = new Move.Step(move.steps[1].text, 0, 0.5, 7);
+        move.steps[2] = new Move.Step(move.steps[2].text, 0.5, 1, 7);
+        move.cameraPart = "zooms from 1× to 3× by itself over 14 seconds while you walk back.";
+        return move;
     }
 }

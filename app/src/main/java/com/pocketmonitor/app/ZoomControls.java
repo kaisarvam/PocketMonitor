@@ -13,11 +13,20 @@ import com.pocketmonitor.app.protocol.DumlFrame;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/** 1×, 3× and 6× buttons and a slider from 1× to 18×. */
+/**
+ * 1×, 3× and 6× buttons, a slider from 1× to 18× and the zoom stick. The camera jumps to each zoom it
+ * is sent, so every change is fed to it as a small step for each frame of the picture.
+ */
 final class ZoomControls {
     private static final double MAX = CameraSettings.MAX_ZOOM;
     private static final int STEPS = 1_000;
-    private static final long SEND_MS = 50;
+    private static final long FRAME_MS = 20;
+    /** Seconds for the stick, pushed fully, to cover 1×–18×. */
+    private static final double STICK_SECONDS = 14;
+    /** How quickly the zoom picks up speed and settles, in seconds. */
+    private static final double SOFTNESS = 0.45;
+    /** Seconds a button takes for each tripling of the zoom. */
+    private static final double BUTTON_SECONDS = 4;
     private static final long SETTLE_MS = 1_500;
 
     private final Consumer<DumlFrame> send;
@@ -31,11 +40,28 @@ final class ZoomControls {
         });
     }
 
-    private long lastSent;
+    private enum Mode { IDLE, STICK, SLIDER, BUTTON }
+
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable frame = this::step;
+    private Mode mode = Mode.IDLE;
+    private Runnable touched = () -> { };
+    private long stepped;
+    private int sentLens;
+    private float push;
+    private double speed;
+    private double target;
+    private double from;
+    private long began;
+    private double seconds;
+
+    /** Told whenever the operator takes hold of the zoom. */
+    void onTouched(Runnable r) {
+        touched = r;
+    }
     private long quietUntil;
     private boolean dragging;
     private double current = 1;
-    private long lastNudge;
 
     ZoomControls(Context context, LinearLayout row, Consumer<DumlFrame> send) {
         this.send = send;
@@ -55,7 +81,7 @@ final class ZoomControls {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, (int) (36 * scale));
             params.setMargins((int) (4 * scale), 0, (int) (4 * scale), 0);
-            button.setOnClickListener(v -> choose(stop));
+            button.setOnClickListener(v -> glide(stop));
             row.addView(button, params);
         }
         float density = context.getResources().getDisplayMetrics().density;
@@ -76,56 +102,105 @@ final class ZoomControls {
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 if (fromUser) {
-                    double factor = factor(value);
-                    show(factor);
-                    long now = SystemClock.elapsedRealtime();
-                    if (now - lastSent >= SEND_MS) {
-                        lastSent = now;
-                        send.accept(CameraSettings.zoom(factor));
-                    }
+                    target = factor(value);
+                    run(Mode.SLIDER);
                 }
             }
 
             @Override public void onStartTrackingTouch(SeekBar bar) {
                 dragging = true;
+                touched.run();
             }
 
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 dragging = false;
-                quietUntil = SystemClock.elapsedRealtime() + SETTLE_MS;
-                send.accept(CameraSettings.zoom(factor(bar.getProgress())));
+                target = factor(bar.getProgress());
+                run(Mode.SLIDER);
             }
         });
     }
 
-    /** The zoom stick: pushed further, it zooms faster; full throw covers 1×–18× in 3 s. */
+    /** The zoom stick: pushed further, it zooms faster; it starts and stops softly. */
     void stick(float y) {
-        long now = SystemClock.elapsedRealtime();
-        if (y == 0) {
-            lastNudge = 0;
-            return;
+        push = y;
+        if (y != 0 && mode != Mode.STICK) {
+            speed = 0;
+            run(Mode.STICK);
         }
-        // The first report of a push counts as one repeat interval.
-        double seconds = lastNudge == 0 ? SEND_MS / 1000.0 : Math.min(0.2, (now - lastNudge) / 1000.0);
-        lastNudge = now;
-        double factor = current * Math.exp(Math.log(MAX) / 3 * y * Math.abs(y) * seconds);
-        factor = Math.max(1, Math.min(MAX, factor));
-        show(factor);
-        slider.setProgress(progress(factor));
-        quietUntil = now + SETTLE_MS;
-        send.accept(CameraSettings.zoom(factor));
     }
 
-    void choose(double stop) {
-        show(stop);
-        slider.setProgress(progress(stop));
+    private void glide(double to) {
+        touched.run();
+        from = current;
+        target = to;
+        seconds = Math.max(0.8, Math.abs(Math.log(to / from)) / Math.log(3) * BUTTON_SECONDS);
+        began = SystemClock.elapsedRealtime();
+        run(Mode.BUTTON);
+    }
+
+    /** Goes straight to {@code factor}: for a special move, which paces the zoom itself. */
+    void set(double factor) {
+        mode = Mode.IDLE;
+        handler.removeCallbacks(frame);
+        sentLens = 0; // the camera may have been zoomed by hand since the last one sent
+        apply(factor);
+    }
+
+    private void run(Mode next) {
+        boolean running = mode != Mode.IDLE;
+        mode = next;
+        if (!running) {
+            sentLens = 0;
+            stepped = SystemClock.elapsedRealtime();
+            handler.postDelayed(frame, FRAME_MS);
+        }
+    }
+
+    private void step() {
+        long now = SystemClock.elapsedRealtime();
+        double passed = Math.min(0.1, (now - stepped) / 1000.0);
+        stepped = now;
+        double soft = Math.min(1, passed / SOFTNESS);
+        boolean done;
+        if (mode == Mode.STICK) {
+            double wanted = Math.log(MAX) / STICK_SECONDS * push * Math.abs(push);
+            speed += (wanted - speed) * soft;
+            apply(current * Math.exp(speed * passed));
+            done = push == 0 && Math.abs(speed) < 0.02;
+        } else if (mode == Mode.SLIDER) {
+            double left = Math.log(target / current);
+            done = !dragging && Math.abs(left) < 0.004;
+            apply(done ? target : current * Math.exp(left * soft));
+        } else {
+            double t = Math.min(1, (now - began) / 1000.0 / seconds);
+            apply(from * Math.pow(target / from, t * t * (3 - 2 * t)));
+            done = t >= 1;
+        }
+        if (done) {
+            mode = Mode.IDLE;
+        } else {
+            handler.postDelayed(frame, FRAME_MS);
+        }
+    }
+
+    private void apply(double factor) {
+        double next = Math.max(1, Math.min(MAX, factor));
+        show(next);
+        if (!dragging) {
+            slider.setProgress(progress(next));
+        }
         quietUntil = SystemClock.elapsedRealtime() + SETTLE_MS;
-        send.accept(CameraSettings.zoom(stop));
+        DumlFrame command = CameraSettings.zoom(next);
+        int lens = (command.payload[2] & 0xFF) | (command.payload[3] & 0xFF) << 8;
+        if (lens != sentLens) {
+            sentLens = lens;
+            send.accept(command);
+        }
     }
 
     /** Follows the camera, except while the operator is choosing. */
     void update(int lens) {
-        if (lens > 0 && !dragging && SystemClock.elapsedRealtime() >= quietUntil) {
+        if (lens > 0 && mode == Mode.IDLE && !dragging && SystemClock.elapsedRealtime() >= quietUntil) {
             double factor = Math.max(1, Math.min(MAX, CameraSettings.zoomFactor(lens)));
             show(factor);
             slider.setProgress(progress(factor));

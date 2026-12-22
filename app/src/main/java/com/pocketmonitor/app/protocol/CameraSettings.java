@@ -251,10 +251,22 @@ public final class CameraSettings {
     }
 
     /**
+     * The travel the app will use: a little inside the gimbal's mechanical stops (-48 to 225 across,
+     * -44 to 70 up and down), where the motors would otherwise press and stutter.
+     */
+    public static final float PAN_LOW = -38;
+    public static final float PAN_HIGH = 215;
+    public static final float TILT_LOW = -36;
+    public static final float TILT_HIGH = 62;
+
+    /**
      * One timed move to an absolute pose: pan in the app's 0..225 scale (0 faces away from you), tilt in
      * degrees looking up. The camera takes {@code tenths} of a second to get there.
      */
-    public static DumlFrame gimbalAngle(double pan, double tilt, int tenths) {
+    public static DumlFrame gimbalAngle(double toPan, double toTilt, int tenths) {
+        // Every aimed move goes through here, so nothing can ask the motors to press past their range.
+        double pan = Math.max(PAN_LOW, Math.min(PAN_HIGH, toPan));
+        double tilt = Math.max(TILT_LOW, Math.min(TILT_HIGH, toTilt));
         double rawYaw = pan > 180 ? pan - 360 : pan;
         int yaw = (int) Math.round(rawYaw * 10);
         int pitch = (int) Math.round((180 - tilt) * 10);

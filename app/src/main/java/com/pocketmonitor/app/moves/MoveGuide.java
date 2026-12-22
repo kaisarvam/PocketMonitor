@@ -17,16 +17,32 @@ import com.pocketmonitor.app.R;
 
 /** The special moves screen, and the small reminder that stays on the live view while filming. */
 public final class MoveGuide {
-    /** Sets the camera up for a move. */
+    /** What a move needs of the camera. */
     public interface Camera {
         void setUp(int follow, int speed, double zoom);
+
+        /** Turns the gimbal to these angles, taking {@code tenths} of a second. */
+        void point(float pan, float tilt, int tenths);
+
+        void zoomTo(double factor);
+
+        /** Stops the gimbal where it is. */
+        void halt();
+
+        /** The gimbal's reported angles, NaN before the first report, and the reported zoom. */
+        float pan();
+
+        float tilt();
+
+        double zoom();
     }
 
     private static final long FRAME_MS = 33;
     private static final int ACCENT = 0xFFFFC83D;
 
     private final Activity activity;
-    private final Camera camera;
+    private final MoveRunner runner;
+    private final Button start;
     private final FrameLayout screen;
     private final LinearLayout reminder;
 
@@ -55,7 +71,7 @@ public final class MoveGuide {
     /** Adds the screen and the reminder to {@code parent}, just under {@code below}. */
     public MoveGuide(Activity activity, ViewGroup parent, View below, Camera camera) {
         this.activity = activity;
-        this.camera = camera;
+        runner = new MoveRunner(camera);
 
         screen = new FrameLayout(activity);
         screen.setBackgroundColor(0xFF0D0E12);
@@ -126,30 +142,34 @@ public final class MoveGuide {
                 margins(new LinearLayout.LayoutParams(0, dp(46), 1.3f), 8, 0, 0, 0));
         right.addView(actions, margins(new LinearLayout.LayoutParams(-1, -2), 0, 10, 0, 0));
 
+        // One low strip above the zoom bar, so the picture stays clear while filming.
         reminder = box(LinearLayout.HORIZONTAL);
+        reminder.setGravity(Gravity.CENTER_VERTICAL);
         reminder.setBackgroundResource(R.drawable.bg_sheet);
-        reminder.setPadding(dp(10), dp(10), dp(10), dp(10));
+        reminder.setPadding(dp(8), dp(6), dp(8), dp(6));
         reminder.setVisibility(View.GONE);
         small = new MoveView(activity, false);
-        reminder.addView(framed(small), new LinearLayout.LayoutParams(dp(144), dp(81)));
+        reminder.addView(framed(small), new LinearLayout.LayoutParams(dp(68), dp(38)));
         LinearLayout beside = box(LinearLayout.VERTICAL);
-        reminder.addView(beside, margins(new LinearLayout.LayoutParams(0, -2, 1), 12, 0, 0, 0));
+        reminder.addView(beside, margins(new LinearLayout.LayoutParams(0, -2, 1), 10, 0, 8, 0));
         LinearLayout top = box(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        smallTitle = label("", 14, ACCENT);
-        top.addView(smallTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        smallTitle = label("", 12, ACCENT);
+        top.addView(smallTitle);
         smallCount = label("", 12, 0xB3FFFFFF);
-        top.addView(smallCount, margins(new LinearLayout.LayoutParams(-2, -2), 8, 0, 8, 0));
-        top.addView(button("Next", v -> remindStep(reminderStep + 1)), new LinearLayout.LayoutParams(-2, dp(36)));
-        top.addView(button("✕", v -> closeReminder()), margins(new LinearLayout.LayoutParams(dp(44), dp(36)), 6, 0, 0, 0));
+        top.addView(smallCount, margins(new LinearLayout.LayoutParams(-2, -2), 8, 0, 0, 0));
         beside.addView(top);
-        smallStep = label("", 13, 0xFFFFFFFF);
-        smallStep.setMinLines(2);
-        beside.addView(smallStep, margins(new LinearLayout.LayoutParams(-1, -2), 0, 4, 0, 0));
+        smallStep = label("", 12, 0xFFFFFFFF);
+        smallStep.setLineSpacing(0, 1);
+        beside.addView(smallStep);
+        reminder.addView(button("Next", v -> remindStep(reminderStep + 1)), new LinearLayout.LayoutParams(-2, dp(36)));
+        start = button("", v -> startOrStop());
+        reminder.addView(start, margins(new LinearLayout.LayoutParams(-2, dp(36)), 6, 0, 0, 0));
+        reminder.addView(button("✕", v -> closeReminder()), margins(new LinearLayout.LayoutParams(dp(40), dp(36)), 6, 0, 0, 0));
 
         int index = parent.indexOfChild(below);
-        FrameLayout.LayoutParams card = new FrameLayout.LayoutParams(dp(470), -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        card.topMargin = dp(74);
+        FrameLayout.LayoutParams card = new FrameLayout.LayoutParams(dp(560), -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        card.bottomMargin = dp(78);
         parent.addView(reminder, index, card);
         parent.addView(screen, index + 1, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -159,6 +179,7 @@ public final class MoveGuide {
     }
 
     public void open() {
+        runner.stop();
         reminder.setVisibility(View.GONE);
         screen.setVisibility(View.VISIBLE);
         choose(move);
@@ -169,7 +190,16 @@ public final class MoveGuide {
         screen.removeCallbacks(frame);
     }
 
+    /** The operator took the gimbal or the zoom, or the app left the screen: the move lets go. */
+    public void interrupt() {
+        if (runner.running()) {
+            runner.stop();
+            showStart("Run again");
+        }
+    }
+
     public void closeReminder() {
+        runner.stop();
         reminder.setVisibility(View.GONE);
         screen.removeCallbacks(frame);
     }
@@ -186,6 +216,7 @@ public final class MoveGuide {
             before.append("\n•  ").append(check);
         }
         before.append("\n•  Camera setup: ").append(setting(next));
+        before.append("\n•  The camera ").append(next.cameraPart);
         SpannableString styled = new SpannableString(before);
         styled.setSpan(new ForegroundColorSpan(ACCENT), 0, "Before you start".length(), 0);
         checks.setText(styled);
@@ -265,14 +296,34 @@ public final class MoveGuide {
     }
 
     private void setUp() {
-        camera.setUp(move.follow, move.speed, move.zoom);
-        android.widget.Toast.makeText(activity, "Camera set: " + setting(move), android.widget.Toast.LENGTH_SHORT).show();
+        say("Setting up the camera…");
+        runner.setUp(move, this::say);
+    }
+
+    private void say(String words) {
+        android.widget.Toast.makeText(activity, words, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void startOrStop() {
+        if (runner.running()) {
+            interrupt();
+        } else {
+            runner.start(move, this::showStart, () -> { });
+        }
+    }
+
+    private void showStart(String words) {
+        boolean running = runner.running();
+        start.setText(running ? "Stop · " + words : words);
+        start.setActivated(running);
     }
 
     private void remind() {
         close();
         smallTitle.setText(move.name + (move.monopod ? " · monopod required" : ""));
         reminder.setVisibility(View.VISIBLE);
+        start.setVisibility(move.moves() ? View.VISIBLE : View.GONE);
+        showStart("Start move");
         started = SystemClock.uptimeMillis();
         pausedAt = -1;
         remindStep(0);
