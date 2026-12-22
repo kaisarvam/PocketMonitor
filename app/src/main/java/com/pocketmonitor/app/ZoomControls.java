@@ -116,7 +116,7 @@ final class ZoomControls {
         send.accept(CameraSettings.zoom(factor));
     }
 
-    private void choose(int stop) {
+    void choose(double stop) {
         show(stop);
         slider.setProgress(progress(stop));
         quietUntil = SystemClock.elapsedRealtime() + SETTLE_MS;

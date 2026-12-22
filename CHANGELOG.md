@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 - The name of the applied LUT in the top bar
+- Special moves: an animated guide to ten gimbal moves, with typed instructions, checks before you
+  start, one-tap camera setup and a reminder that stays on the live view while filming
 
 ## [0.1.1] - 2026-12-22
 

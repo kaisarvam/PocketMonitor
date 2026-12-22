@@ -1,0 +1,384 @@
+package com.pocketmonitor.app.moves;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
+import android.view.View;
+
+/** Draws one moment of a move, either as the camera sees it or as a map of where to walk. */
+public final class MoveView extends View {
+    private static final int ACCENT = 0xFFFFC83D;
+
+    private final boolean map;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path shape = new Path();
+    private final float density;
+    private Move move;
+    private double progress;
+
+    public MoveView(Context context, boolean map) {
+        super(context);
+        this.map = map;
+        density = context.getResources().getDisplayMetrics().density;
+        setClipToOutline(true);
+        setBackgroundColor(0xFF101218);
+    }
+
+    void show(Move next, double at) {
+        move = next;
+        progress = at;
+        invalidate();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        if (move == null || getWidth() == 0) {
+            return;
+        }
+        canvas.clipRect(0, 0, getWidth(), getHeight());
+        if (map) {
+            drawMap(canvas);
+        } else {
+            drawPicture(canvas);
+        }
+    }
+
+    // What the camera sees.
+
+    private void drawPicture(Canvas canvas) {
+        float width = getWidth();
+        float height = getHeight();
+        Move.Pose pose = move.pose(progress);
+        Lens lens = new Lens(pose, width, height);
+        float horizon = lens.horizon();
+
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(new LinearGradient(0, 0, 0, Math.max(1, horizon), 0xFF27406B, 0xFF9CB7D8,
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, width, horizon, paint);
+        paint.setShader(new LinearGradient(0, horizon, 0, height + 1, 0xFF5A6B4C, 0xFF2C3626, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, horizon, width, height, paint);
+        paint.setShader(null);
+
+        // Drawn in short pieces, so each can fade with its distance and the horizon stays clean.
+        for (int i = -16; i <= 16; i += 2) {
+            for (int j = -16; j < 16; j += 2) {
+                line(canvas, lens, i, j + 8, i, j + 10);
+                line(canvas, lens, j, i + 8, j + 2, i + 8);
+            }
+        }
+
+        // Far things first, so near ones cover them.
+        double[][] trees = {{-9, 16}, {-5.5, 12}, {-2.8, 15}, {0.6, 18}, {3.2, 13}, {6, 10}, {9.5, 15},
+            {-8, 7}, {8.5, 5}, {-11, 2}, {11, 0}};
+        java.util.List<double[]> things = new java.util.ArrayList<>();
+        for (double[] tree : trees) {
+            things.add(new double[] {tree[0], tree[1], 0, 0});
+        }
+        things.add(new double[] {pose.subjectX, pose.subjectZ, 1, 0});
+        for (int i = 0; i < move.blocks.length; i++) {
+            things.add(new double[] {move.blocks[i][0], move.blocks[i][1], 2, i});
+        }
+        things.sort((a, b) -> Double.compare(lens.view(b[0], 1, b[1])[2], lens.view(a[0], 1, a[1])[2]));
+        for (double[] thing : things) {
+            if (thing[2] == 0) {
+                tree(canvas, lens, pose, thing[0], thing[1]);
+            } else if (thing[2] == 1) {
+                person(canvas, lens, pose);
+            } else {
+                block(canvas, lens, move.blocks[(int) thing[3]]);
+            }
+        }
+        thirds(canvas, width, height);
+    }
+
+    private void line(Canvas canvas, Lens lens, double x1, double z1, double x2, double z2) {
+        double[] a = lens.view(x1, 0, z1);
+        double[] b = lens.view(x2, 0, z2);
+        if (a[2] < Lens.NEAR && b[2] < Lens.NEAR) {
+            return;
+        }
+        if (a[2] < Lens.NEAR) {
+            a = cut(a, b);
+        } else if (b[2] < Lens.NEAR) {
+            b = cut(b, a);
+        }
+        float[] from = lens.screen(a);
+        float[] to = lens.screen(b);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(density);
+        int alpha = (int) (0x34 * Math.max(0, Math.min(1, (13 - (a[2] + b[2]) / 2) / 9)));
+        if (alpha == 0) {
+            return;
+        }
+        paint.setColor(alpha << 24 | 0xFFFFFF);
+        canvas.drawLine(from[0], from[1], to[0], to[1], paint);
+    }
+
+    /** Where the line from a point behind the camera to one in front crosses the near limit. */
+    private static double[] cut(double[] behind, double[] ahead) {
+        double t = (Lens.NEAR - behind[2]) / (ahead[2] - behind[2]);
+        return new double[] {behind[0] + t * (ahead[0] - behind[0]), behind[1] + t * (ahead[1] - behind[1]), Lens.NEAR};
+    }
+
+    /** An upright rectangle facing the camera, from {@code low} to {@code high} metres. */
+    private float[] upright(Lens lens, Move.Pose pose, double x, double z, double low, double high) {
+        double[] foot = lens.view(x, low, z);
+        double[] head = lens.view(x, high, z);
+        if (foot[2] < Lens.NEAR || head[2] < Lens.NEAR) {
+            return null;
+        }
+        float[] bottom = lens.screen(foot);
+        float[] top = lens.screen(head);
+        return new float[] {(bottom[0] + top[0]) / 2, top[1], bottom[1]};
+    }
+
+    private void tree(Canvas canvas, Lens lens, Move.Pose pose, double x, double z) {
+        float[] at = upright(lens, pose, x, z, 0, 3.2);
+        if (at == null) {
+            return;
+        }
+        float tall = at[2] - at[1];
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFF4B3A2A);
+        canvas.drawRect(at[0] - tall * 0.03f, at[1] + tall * 0.55f, at[0] + tall * 0.03f, at[2], paint);
+        paint.setColor(0xFF2F6B4F);
+        canvas.drawCircle(at[0], at[1] + tall * 0.34f, tall * 0.3f, paint);
+    }
+
+    private void person(Canvas canvas, Lens lens, Move.Pose pose) {
+        float[] at = upright(lens, pose, pose.subjectX, pose.subjectZ, 0, 1.7);
+        if (at == null) {
+            return;
+        }
+        float tall = at[2] - at[1];
+        float x = at[0];
+        float top = at[1];
+        float swing = (float) Math.sin(pose.walked * 5) * tall * 0.07f;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(0xFF6F86C9);
+        paint.setStrokeWidth(tall * 0.085f);
+        canvas.drawLine(x - tall * 0.04f, top + tall * 0.6f, x - tall * 0.08f + swing, at[2] - tall * 0.04f, paint);
+        canvas.drawLine(x + tall * 0.04f, top + tall * 0.6f, x + tall * 0.08f - swing, at[2] - tall * 0.04f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(ACCENT);
+        canvas.drawRoundRect(x - tall * 0.13f, top + tall * 0.2f, x + tall * 0.13f, top + tall * 0.64f,
+                tall * 0.09f, tall * 0.09f, paint);
+        paint.setColor(0xFFF1C9A5);
+        float head = tall * 0.095f;
+        canvas.drawCircle(x, top + head, head, paint);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        face(canvas, pose, x, top + head, head);
+    }
+
+    /** A face turned as the subject is turned to the camera: eyes in front, only hair from behind. */
+    private void face(Canvas canvas, Move.Pose pose, float x, float y, float radius) {
+        double toCamera = Math.atan2(pose.camX - pose.subjectX, pose.subjectZ - pose.camZ);
+        double turn = Math.toRadians(pose.facing) - toCamera;
+        paint.setColor(0xFF4A3022);
+        if (Math.cos(turn) < -0.3) {
+            canvas.drawCircle(x, y, radius, paint);
+            return;
+        }
+        canvas.drawArc(x - radius, y - radius, x + radius, y + radius, 195, 150, false, paint);
+        for (double side : new double[] {-0.45, 0.45}) {
+            if (Math.cos(turn + side) > 0.2) {
+                canvas.drawCircle(x + (float) Math.sin(turn + side) * radius * 0.8f, y, radius * 0.13f, paint);
+            }
+        }
+    }
+
+    private void block(Canvas canvas, Lens lens, double[] block) {
+        double left = block[0] - block[2] / 2;
+        double right = block[0] + block[2] / 2;
+        double[][] corners = {lens.view(left, 0, block[1]), lens.view(right, 0, block[1]),
+            lens.view(right, block[3], block[1]), lens.view(left, block[3], block[1])};
+        shape.reset();
+        boolean started = false;
+        // Clipped against the near limit, one edge at a time.
+        for (int i = 0; i < 4; i++) {
+            double[] a = corners[i];
+            double[] b = corners[(i + 1) % 4];
+            if (a[2] >= Lens.NEAR) {
+                started = add(lens.screen(a), started);
+            }
+            if ((a[2] >= Lens.NEAR) != (b[2] >= Lens.NEAR)) {
+                started = add(lens.screen(a[2] < Lens.NEAR ? cut(a, b) : cut(b, a)), started);
+            }
+        }
+        if (!started) {
+            return;
+        }
+        shape.close();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFF8B6F5C);
+        canvas.drawPath(shape, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2 * density);
+        paint.setColor(0xFF5C483A);
+        canvas.drawPath(shape, paint);
+    }
+
+    private boolean add(float[] point, boolean started) {
+        if (started) {
+            shape.lineTo(point[0], point[1]);
+        } else {
+            shape.moveTo(point[0], point[1]);
+        }
+        return true;
+    }
+
+    private void thirds(Canvas canvas, float width, float height) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(density);
+        paint.setColor(0x30FFFFFF);
+        for (int i = 1; i < 3; i++) {
+            canvas.drawLine(width * i / 3, 0, width * i / 3, height, paint);
+            canvas.drawLine(0, height * i / 3, width, height * i / 3, paint);
+        }
+    }
+
+    // Where to walk.
+
+    /** Map coordinates of a pose: {across, along} for the camera and for the subject. */
+    private double[] flat(Move.Pose pose) {
+        return move.sideMap ? new double[] {pose.camZ, pose.camY, pose.subjectZ, pose.aimY}
+                : new double[] {pose.camX, pose.camZ, pose.subjectX, pose.subjectZ};
+    }
+
+    private void drawMap(Canvas canvas) {
+        // Fit everything the move visits, so the map holds still while it plays.
+        double minX = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double minY = move.sideMap ? 0 : Double.MAX_VALUE;
+        double maxY = move.sideMap ? 1.8 : -Double.MAX_VALUE;
+        for (int i = 0; i <= 20; i++) {
+            double[] at = flat(move.pose(i / 20.0));
+            minX = Math.min(minX, Math.min(at[0], at[2]));
+            maxX = Math.max(maxX, Math.max(at[0], at[2]));
+            if (!move.sideMap) {
+                minY = Math.min(minY, Math.min(at[1], at[3]));
+                maxY = Math.max(maxY, Math.max(at[1], at[3]));
+            }
+        }
+        for (double[] block : move.blocks) {
+            minX = Math.min(minX, block[0] - block[2] / 2);
+            maxX = Math.max(maxX, block[0] + block[2] / 2);
+        }
+        // Room for the caption above and for the names to the right of each dot.
+        float left = 28 * density;
+        float right = 76 * density;
+        float top = 40 * density;
+        float bottom = 22 * density;
+        double scale = Math.min((getWidth() - left - right) / Math.max(1, maxX - minX),
+                (getHeight() - top - bottom) / Math.max(1, maxY - minY));
+        double centreX = left + (getWidth() - left - right) / 2.0;
+        double centreY = top + (getHeight() - top - bottom) / 2.0;
+        double midX = (minX + maxX) / 2;
+        double midY = (minY + maxY) / 2;
+        java.util.function.BiFunction<Double, Double, float[]> place = (x, y) -> new float[] {
+            (float) (centreX + (x - midX) * scale), (float) (centreY - (y - midY) * scale)};
+
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(density);
+        paint.setColor(0x22FFFFFF);
+        float grid = (float) scale;
+        for (float x = place.apply(0.0, 0.0)[0] % grid; x < getWidth(); x += grid) {
+            canvas.drawLine(x, 0, x, getHeight(), paint);
+        }
+        for (float y = place.apply(0.0, 0.0)[1] % grid; y < getHeight(); y += grid) {
+            canvas.drawLine(0, y, getWidth(), y, paint);
+        }
+        if (move.sideMap) {
+            float ground = place.apply(0.0, 0.0)[1];
+            paint.setStrokeWidth(3 * density);
+            paint.setColor(0xFF5A6B4C);
+            canvas.drawLine(0, ground, getWidth(), ground, paint);
+        }
+
+        for (double[] block : move.blocks) {
+            float[] a = place.apply(block[0] - block[2] / 2, block[1]);
+            float[] b = place.apply(block[0] + block[2] / 2, block[1]);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(8 * density);
+            paint.setColor(0xFF8B6F5C);
+            canvas.drawLine(a[0], a[1], b[0], b[1], paint);
+        }
+
+        // The whole route, dashed, and the part already walked, solid.
+        route(canvas, place, 1, 0x80FFC83D, new DashPathEffect(new float[] {6 * density, 6 * density}, 0));
+        route(canvas, place, progress, ACCENT, null);
+
+        double[] now = flat(move.pose(progress));
+        float[] camera = place.apply(now[0], now[1]);
+        float[] subject = place.apply(now[2], move.sideMap ? 0.0 : now[3]);
+        float[] aim = move.sideMap ? place.apply(now[2], now[3]) : subject;
+        Move.Pose pose = move.pose(progress);
+        // The way the lens points, as a wedge that narrows as it zooms.
+        float[] toward = move.sideMap ? aim : place.apply(pose.aimX, pose.aimZ);
+        double angle = Math.atan2(toward[1] - camera[1], toward[0] - camera[0]);
+        double half = Math.atan(0.5 / (0.7 * pose.zoom));
+        float reach = (float) Math.max(40 * density, Math.hypot(toward[0] - camera[0], toward[1] - camera[1]));
+        shape.reset();
+        shape.moveTo(camera[0], camera[1]);
+        shape.lineTo(camera[0] + (float) Math.cos(angle - half) * reach, camera[1] + (float) Math.sin(angle - half) * reach);
+        shape.lineTo(camera[0] + (float) Math.cos(angle + half) * reach, camera[1] + (float) Math.sin(angle + half) * reach);
+        shape.close();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x2EFFFFFF);
+        canvas.drawPath(shape, paint);
+
+        paint.setColor(0xFFF1C9A5);
+        if (move.sideMap) {
+            float[] head = place.apply(now[2], 1.7);
+            paint.setStrokeWidth(5 * density);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(ACCENT);
+            canvas.drawLine(subject[0], subject[1], head[0], head[1] + 8 * density, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFF1C9A5);
+            canvas.drawCircle(head[0], head[1], 8 * density, paint);
+        } else {
+            canvas.drawCircle(subject[0], subject[1], 10 * density, paint);
+        }
+        canvas.save();
+        canvas.rotate((float) Math.toDegrees(angle), camera[0], camera[1]);
+        paint.setColor(0xFFFFFFFF);
+        canvas.drawRoundRect(camera[0] - 10 * density, camera[1] - 7 * density, camera[0] + 6 * density,
+                camera[1] + 7 * density, 3 * density, 3 * density, paint);
+        canvas.drawRect(camera[0] + 6 * density, camera[1] - 4 * density, camera[0] + 11 * density,
+                camera[1] + 4 * density, paint);
+        canvas.restore();
+
+        paint.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
+        paint.setColor(0xB3FFFFFF);
+        canvas.drawText(move.sideMap ? "From the side · squares are 1 m" : "From above · squares are 1 m",
+                10 * density, 18 * density, paint);
+        paint.setColor(0xFFFFFFFF);
+        float[] named = move.sideMap ? place.apply(now[2], 1.7) : subject;
+        canvas.drawText("Subject", named[0] + 14 * density, named[1] + 4 * density, paint);
+        // From the side the route runs level through the camera, so the name goes above it.
+        canvas.drawText("You", camera[0] + (move.sideMap ? -10 : 16) * density,
+                camera[1] + (move.sideMap ? -14 : 4) * density, paint);
+    }
+
+    private void route(Canvas canvas, java.util.function.BiFunction<Double, Double, float[]> place, double until,
+            int colour, DashPathEffect dashes) {
+        shape.reset();
+        for (int i = 0; i <= 40; i++) {
+            double[] at = flat(move.pose(until * i / 40.0));
+            float[] point = place.apply(at[0], at[1]);
+            add(point, i > 0);
+        }
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(3 * density);
+        paint.setColor(colour);
+        paint.setPathEffect(dashes);
+        canvas.drawPath(shape, paint);
+        paint.setPathEffect(null);
+    }
+}

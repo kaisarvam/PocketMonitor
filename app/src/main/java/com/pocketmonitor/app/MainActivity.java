@@ -73,6 +73,7 @@ public class MainActivity extends Activity
     private LiveDecoder decoder;
     private LutSurfaceView surface;
     private LutPanel lutPanel;
+    private com.pocketmonitor.app.moves.MoveGuide moves;
     private Button lutChip;
     private TextView info;
     private Button record;
@@ -153,12 +154,23 @@ public class MainActivity extends Activity
         }, findViewById(R.id.pathPad), findViewById(R.id.pathBox), findViewById(R.id.pathPlay),
                 findViewById(R.id.pathClear), findViewById(R.id.pathLoop),
                 findViewById(R.id.pathLive), findViewById(R.id.pathLess), findViewById(R.id.pathTime), findViewById(R.id.pathMore));
+        findViewById(R.id.specialMoves).setOnClickListener(v -> {
+            CameraControls.dismissPanel();
+            moves.open();
+        });
         findViewById(R.id.drawPath).setOnClickListener(v -> {
+            moves.closeReminder();
             paths.toggle();
             v.setActivated(paths.isOpen());
             // The pad sits where the tool rail is, so the rail steps aside while drawing.
             findViewById(R.id.rail).setVisibility(paths.isOpen() ? View.GONE : View.VISIBLE);
         });
+        View gallerySheet = findViewById(R.id.gallery);
+        moves = new com.pocketmonitor.app.moves.MoveGuide(this, (android.view.ViewGroup) gallerySheet.getParent(),
+                gallerySheet, (follow, speed, factor) -> {
+                    controls.setGimbal(follow, speed);
+                    zoom.choose(factor);
+                });
         findViewById(R.id.lookFront).setOnClickListener(v -> centerGimbal(false));
         findViewById(R.id.lookBack).setOnClickListener(v -> centerGimbal(true));
         findViewById(R.id.leave).setOnClickListener(v -> {
@@ -339,9 +351,11 @@ public class MainActivity extends Activity
             findViewById(R.id.drawPath).setActivated(false);
             CameraControls.dismissPanel();
         }
-        for (int id : new int[] {R.id.topBar, R.id.gauges, R.id.modes, R.id.rail, R.id.drawPath}) {
+        for (int id : new int[] {R.id.topBar, R.id.gauges, R.id.modes, R.id.rail}) {
             findViewById(id).setVisibility(on ? View.GONE : View.VISIBLE);
         }
+        // Invisible, not gone: the column holds the row's height, so Center front and back stay put.
+        findViewById(R.id.pathColumn).setVisibility(on ? View.INVISIBLE : View.VISIBLE);
         findViewById(R.id.cleanBar).setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
@@ -351,7 +365,9 @@ public class MainActivity extends Activity
     }
 
     private void handleBack() {
-        if (trackPanel != null && trackPanel.isOpen()) {
+        if (moves != null && moves.isOpen()) {
+            moves.close();
+        } else if (trackPanel != null && trackPanel.isOpen()) {
             trackPanel.hide();
         } else if (paths != null && paths.isOpen()) {
             // The path pad stays up until Draw path is tapped again; Back never hides it by accident.
@@ -477,6 +493,10 @@ public class MainActivity extends Activity
         handler.removeCallbacks(reconnect);
         linked = false;
         reconnecting = false;
+        if (moves != null) {
+            moves.close();
+            moves.closeReminder();
+        }
         pairing = false;
         findViewById(R.id.banner).setVisibility(View.GONE);
         findViewById(R.id.disconnect).setVisibility(View.GONE);
@@ -661,6 +681,8 @@ public class MainActivity extends Activity
 
     private void lostLink(String reason) {
         paths.halt();
+        moves.close();
+        moves.closeReminder();
         recording = false;
         closeDatalink();
         overlay.reset();

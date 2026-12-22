@@ -19,6 +19,7 @@ Android 10 or newer, ARM devices.
 - Bluetooth pairing, then live view over the camera's own Wi-Fi with auto-reconnect
 - Record control, exposure, white balance, colour mode, format, zoom and shooting modes
 - Gimbal joystick, recentre, position gauges and drawn motion paths
+- Special moves: ten animated, step-by-step gimbal move tutorials with one-tap camera setup
 - Face suggestions and subject tracking
 - Gallery with playback, favorites, multi-select, download, share and delete
 - Monitor aids: thirds grid, level, histogram, zebra, focus peaking and false colour

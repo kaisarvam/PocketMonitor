@@ -530,6 +530,14 @@ final class CameraControls {
         showLive(box, fill[0], () -> "" + camera.selfieFlip);
     }
 
+    /** Sets the follow mode and speed, as the gimbal panel would. */
+    void setGimbal(int follow, int speed) {
+        gimbalFollow = follow;
+        gimbal(follow);
+        gimbalSpeed = speed;
+        gimbal(speed);
+    }
+
     private void gimbal(int action) {
         for (DumlFrame frame : CameraSettings.gimbalAction(action)) {
             send.accept(frame);

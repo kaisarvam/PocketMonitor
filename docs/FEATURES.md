@@ -10,6 +10,7 @@ Checked on an Osmo Pocket 4 Pro with a Xiaomi Mi Pad 6.
 | Shooting mode switching and photo capture | Partly confirmed |
 | HDR in Photo mode | Not implemented |
 | Gimbal joysticks, recentre, gauges, basic paths | Confirmed |
+| Special moves guide (ten animated tutorials) | Confirmed |
 | Path looping, fixed durations, end-stop margins | Untested |
 | Path pad limited to the usable gimbal range | Screen confirmed; margins not measured on the gimbal |
 | Face suggestions | Confirmed |
