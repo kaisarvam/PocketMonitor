@@ -2,7 +2,32 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.0] - 2026-12-23
+
+### Changed
+- Super Resolution joins on the first try, without asking to retry; the source photos are kept when a join
+  could not be checked
+- Photo mode meters for itself unless Manual is picked in the app
+- Manual HDR and Super Resolution stay on auto exposure until Start, then lock exposure and focus
+- Super Resolution sets its exposure from the live picture at a low ISO, holding back highlights
+- A redesigned interface: a mode bar along the bottom, photo types above the picture, settings in side
+  panels, icons with labels, and a restyled connect screen, gallery and editor
+- Special moves are now tutorials only: nothing in them moves or zooms the camera
+
+### Removed
+- The camera setup and automatic turn and zoom of special moves
+
+### Fixed
+- Special moves opened from the live view were hidden behind the picture
+
+### Added
+- 60 special move tutorials, each with a walkthrough of the app's buttons
+- Offline mode on the first screen: tutorials, app guides and saved files without a camera
+- Manual Super Resolution (Beta, tripod): four photos around the view, or a 2×2, 3×3, 5×5 or 6×6 grid (up to 36
+  photos), are joined into one wider picture on the device, then the source photos are removed. Tripod warning, locked exposure, white
+  balance and focus, and one gallery tile per set.
+- Magnifying a photo shows the file's full detail, also with a look, colour grade, crop, rotation, retouching or
+  brush work applied. Saved copies keep every pixel of the photo (before, large ones were halved).
 
 ## [1.0.0] - 2026-12-23
 

@@ -14,6 +14,7 @@ import android.provider.MediaStore;
 import com.pocketmonitor.app.protocol.CameraSettings;
 import com.pocketmonitor.app.protocol.CameraStatus;
 import com.pocketmonitor.app.protocol.DumlFrame;
+import com.pocketmonitor.app.protocol.Tracking;
 import com.pocketmonitor.app.protocol.Media;
 import com.pocketmonitor.app.video.HdrMerge;
 
@@ -90,99 +91,21 @@ final class HdrCapture {
     private int tries;
 
     /**
-     * While Manual HDR is chosen the camera is kept at the ISO of its shots, so the live view shows the picture
-     * as it will be taken. The user's own exposure comes back when another photo mode is chosen.
+     * The camera meters for itself until Start. Older versions held our ISO in the live view; a camera one
+     * of them left held is handed back to auto.
      */
     private void hold() {
-        CameraStatus status = host.status();
-        if (busy || status == null || status.proMode != 1 || status.recording || status.photoCountdown > 0
-                || !CameraSettings.isStillPhoto(status.shootingMode) || status.photoSize < 0
-                || android.os.SystemClock.elapsedRealtime() - asked < 2_500) {
-            return;
-        }
         android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        boolean held = prefs.getBoolean("held", false);
-        int shots = active(context, status.photoSize);
-        if (shots == 0 || !live(context)) {
-            if (held) {
-                asked = android.os.SystemClock.elapsedRealtime();
-                prefs.edit().putBoolean("held", false).apply();
-                release(prefs);
-            }
-            return;
+        if (!busy && prefs.getBoolean("held", false) && host.status() != null) {
+            prefs.edit().putBoolean("held", false).apply();
+            host.send(CameraSettings.exposureMode(CameraSettings.AUTO));
         }
-        if (!held) {
-            if (status.iso <= 0 || status.shutter <= 0) {
-                return;
-            }
-            prefs.edit().putBoolean("held", true)
-                    .putInt("was_mode", status.exposureMode)
-                    .putInt("was_iso", status.isoIndex)
-                    .putInt("was_shutter", status.shutter)
-                    .putInt("was_ev", status.evThirds == Integer.MIN_VALUE ? 0 : status.evThirds)
-                    .putInt("seen_iso", status.iso)
-                    .putInt("seen_shutter", status.shutter)
-                    .apply();
-        }
-        int index;
-        int shutter;
-        boolean wrong;
-        if (custom(context)) {
-            int[] first = own(context, shots, status)[0];
-            index = first[0];
-            shutter = first[1];
-            wrong = status.isoIndex != index || status.shutter != shutter;
-        } else {
-            index = iso(context);
-            shutter = manual(prefs.getInt("seen_iso", 100), prefs.getInt("seen_shutter", 30), 0, index,
-                    shutters(status), 0)[1];
-            // The shutter is asked for until the camera shows it, as it can miss the first request; after
-            // that it is left to the user, whose setting of it decides how bright the picture is.
-            wrong = status.isoIndex != index || pending > 0 && status.shutter != pending;
-        }
-        if (!wrong && status.exposureMode == CameraSettings.MANUAL) {
-            pending = 0;
-            return;
-        }
-        if (status.isoIndex != index || status.exposureMode != CameraSettings.MANUAL) {
-            pending = shutter;
-            tries = 0;
-        } else if (++tries > 4) {
-            pending = 0;
-            return;
-        }
-        asked = android.os.SystemClock.elapsedRealtime();
-        host.send(CameraSettings.exposureMode(CameraSettings.MANUAL));
-        holder.postDelayed(() -> host.send(CameraSettings.iso(index)), 300);
-        holder.postDelayed(() -> host.send(CameraSettings.shutter(shutter)), 900);
-    }
-
-    private void release(android.content.SharedPreferences prefs) {
-        boolean manual = prefs.getInt("was_mode", CameraSettings.AUTO) == CameraSettings.MANUAL;
-        host.send(CameraSettings.exposureMode(manual ? CameraSettings.MANUAL : CameraSettings.AUTO));
-        holder.postDelayed(() -> {
-            if (manual) {
-                host.send(CameraSettings.iso(prefs.getInt("was_iso", LOWEST_ISO)));
-                host.send(CameraSettings.shutter(prefs.getInt("was_shutter", 30)));
-            } else {
-                host.send(CameraSettings.exposureCompensation(prefs.getInt("was_ev", 0)));
-            }
-        }, 300);
     }
 
     static int[] shutters(CameraStatus status) {
         int[] offered = status.shutterChoices.length > 0 ? status.shutterChoices : CameraSettings.DEFAULT_SHUTTERS;
         // The camera lists a one second shutter for photos but refuses it.
         return java.util.Arrays.stream(offered).filter(shutter -> shutter >= 2).toArray();
-    }
-
-    /** Whether the live view is kept at the ISO of the HDR shots. */
-    static boolean live(Context context) {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("live", true);
-    }
-
-    static void setLive(Context context, boolean live) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("live", live).apply();
     }
 
     /** Whether the user gives the ISO and shutter of every shot. */
@@ -205,10 +128,8 @@ final class HdrCapture {
         android.content.SharedPreferences.Editor edit = prefs.edit();
         for (int i = 0; i < shots; i++) {
             if (!prefs.contains("own_shutter_" + i)) {
-                // While the camera holds our ISO, the scene was measured before that.
-                boolean measured = prefs.getBoolean("held", false) || status.iso <= 0 || status.shutter <= 0;
-                int[] start = manual(measured ? prefs.getInt("seen_iso", 100) : status.iso,
-                        measured ? prefs.getInt("seen_shutter", 30) : status.shutter, steps[i],
+                boolean unknown = status.iso <= 0 || status.shutter <= 0;
+                int[] start = manual(unknown ? 100 : status.iso, unknown ? 30 : status.shutter, steps[i],
                         iso(context), shutters(status), top(shots, step(context)));
                 edit.putInt("own_iso_" + i, start[0]).putInt("own_shutter_" + i, start[1]);
                 out[i] = start;
@@ -321,21 +242,10 @@ final class HdrCapture {
         exposure.head = top(shots, step(context));
         exposure.own = own;
         restore = () -> {
-            if (exact) {
-                host.send(CameraSettings.exposureMode(manual ? CameraSettings.MANUAL : CameraSettings.AUTO));
-                later(200, () -> {
-                    if (manual) {
-                        host.send(CameraSettings.iso(isoIndex));
-                        host.send(CameraSettings.shutter(shutter));
-                    } else {
-                        host.send(CameraSettings.exposureCompensation(ev));
-                    }
-                });
-            } else if (manual) {
-                host.send(CameraSettings.shutter(shutter));
-            } else {
-                host.send(CameraSettings.exposureCompensation(ev));
-            }
+            // Continuous focus and auto exposure again, ready for the next framing.
+            host.send(CameraSettings.focusMode(2));
+            host.send(CameraSettings.exposureMode(CameraSettings.AUTO));
+            later(200, () -> host.send(CameraSettings.exposureCompensation(ev)));
             later(300, () -> {
                 if (storage == 0) {
                     host.send(CameraSettings.photoStorage(0));
@@ -365,7 +275,14 @@ final class HdrCapture {
                     host.send(CameraSettings.exposureMode(CameraSettings.MANUAL));
                 }
             });
+            // One focus for the whole set: a single tap on the middle, then nothing asks for focus again.
             later(900, () -> {
+                host.send(CameraSettings.focusMode(1));
+                for (DumlFrame frame : Tracking.tapFocus(0.5f, 0.5f)) {
+                    host.send(frame);
+                }
+            });
+            later(2_900, () -> {
                 // The user's own values are one setting a shot; otherwise the shots are spaced evenly.
                 double[] each = steps;
                 if (own != null) {

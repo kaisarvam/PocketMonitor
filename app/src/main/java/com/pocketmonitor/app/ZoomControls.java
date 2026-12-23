@@ -70,17 +70,17 @@ final class ZoomControls {
             Button button = new Button(context);
             button.setText(stop + "×");
             button.setAllCaps(false);
-            button.setBackgroundResource(R.drawable.bg_chip);
+            button.setBackgroundResource(R.drawable.bg_option);
             button.setTextColor(0xFFFFFFFF);
             button.setTextSize(13);
-            button.setTypeface(null, android.graphics.Typeface.BOLD);
+            button.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             button.setMinWidth(0);
+            button.setMinimumWidth(0);
             button.setMinHeight(0);
             button.setStateListAnimator(null);
-            button.setPadding((int) (14 * scale), 0, (int) (14 * scale), 0);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, (int) (36 * scale));
-            params.setMargins((int) (4 * scale), 0, (int) (4 * scale), 0);
+            button.setPadding(0, 0, 0, 0);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams((int) (40 * scale), (int) (40 * scale));
+            params.setMargins((int) (3 * scale), 0, (int) (3 * scale), 0);
             button.setOnClickListener(v -> glide(stop));
             row.addView(button, params);
         }

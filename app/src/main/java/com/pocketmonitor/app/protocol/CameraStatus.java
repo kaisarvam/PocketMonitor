@@ -13,6 +13,8 @@ public final class CameraStatus {
     public boolean recording;
     public int elapsedSeconds;
     public int battery = -1;
+    /** Current is flowing into the camera's battery. */
+    public boolean charging;
     public int storageFreeMb = -1;
 
     public int exposureMode = -1;
@@ -84,6 +86,9 @@ public final class CameraStatus {
             if (percent <= 100) {
                 battery = percent;
             }
+            // The current at 5, in mA, is positive while power flows into the battery. Not the flag further on:
+            // a Pocket 4P taking 2 A reports 2 there.
+            charging = (int) u32(p, 5) > 0;
         } else if (frame.key() == 0x028E && p.length == 6 + CameraSettings.GLAMOUR_LENGTH
                 && p[0] == 0 && p[2] == 1 && p[3] == CameraSettings.GLAMOUR_ID && p[4] == 0
                 && p[5] == CameraSettings.GLAMOUR_LENGTH) {
@@ -159,9 +164,14 @@ public final class CameraStatus {
                         zoomLens = lens;
                     }
                 }
-                // 01/B1 single, 02/B2 continuous
-                if (v.length > 0 && ((v[0] & 0x0F) == 1 || (v[0] & 0x0F) == 2)) {
-                    focusMode = v[0] & 0x0F;
+                // The low half is 1 or 2 for single and continuous; a Pocket 4P sends 5 and 6.
+                if (v.length > 0) {
+                    int mode = v[0] & 0x0F;
+                    if (mode == 1 || mode == 5) {
+                        focusMode = 1;
+                    } else if (mode == 2 || mode == 6) {
+                        focusMode = 2;
+                    }
                 }
                 break;
             case "cam_photo_param":
@@ -333,6 +343,7 @@ public final class CameraStatus {
         c.recording = recording;
         c.elapsedSeconds = elapsedSeconds;
         c.battery = battery;
+        c.charging = charging;
         c.storageFreeMb = storageFreeMb;
         c.exposureMode = exposureMode;
         c.isoIndex = isoIndex;
@@ -373,7 +384,7 @@ public final class CameraStatus {
 
     private boolean sameAs(CameraStatus o) {
         return recording == o.recording && elapsedSeconds == o.elapsedSeconds
-                && battery == o.battery && storageFreeMb == o.storageFreeMb
+                && battery == o.battery && charging == o.charging && storageFreeMb == o.storageFreeMb
                 && exposureMode == o.exposureMode && isoIndex == o.isoIndex && iso == o.iso
                 && shutter == o.shutter && evThirds == o.evThirds
                 && whiteBalanceMode == o.whiteBalanceMode && kelvin == o.kelvin

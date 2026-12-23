@@ -95,6 +95,132 @@ public class ZoomImageView extends ImageView {
         this.tap = tap;
     }
 
+    /** Where the file's own pixels come from when the copy on screen has fewer. */
+    interface Detail {
+        /** The file's pixels for each pixel of the copy on screen. */
+        float scale();
+
+        /** Whether this copy, magnified this much, lacks detail the file has. */
+        boolean wanted(android.graphics.Bitmap shown, float magnification);
+
+        /** The given part, measured in the file's pixels, made the way the copy was; null when it cannot be. */
+        android.graphics.Bitmap read(android.graphics.Bitmap shown, RectF part, int sample)
+                throws java.io.IOException;
+
+        void close();
+    }
+
+    /** A part of one copy at full detail, and where on the copy it lies. */
+    private static final class Patch {
+        final android.graphics.Bitmap of;
+        final android.graphics.Bitmap pixels;
+        final RectF at;
+
+        Patch(android.graphics.Bitmap of, android.graphics.Bitmap pixels, RectF at) {
+            this.of = of;
+            this.pixels = pixels;
+            this.at = at;
+        }
+    }
+
+    private final java.util.concurrent.ExecutorService reader =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.graphics.Paint sharp = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+    private final Runnable sharpen = this::sharpen;
+    private Detail detail;
+    private Patch patch;
+    private Patch originalPatch;
+    private volatile int wanted;
+
+    /** The full file behind the pictures shown from now on; null for none. */
+    void setDetail(Detail next) {
+        removeCallbacks(sharpen);
+        wanted++;
+        Detail old = detail;
+        if (old != null && old != next) {
+            reader.execute(old::close);
+        }
+        detail = next;
+        patch = null;
+        originalPatch = null;
+        postDelayed(sharpen, 60);
+    }
+
+    /** Reads the part in view again, after what made it has changed. */
+    void refreshDetail() {
+        removeCallbacks(sharpen);
+        postDelayed(sharpen, 120);
+    }
+
+    private android.graphics.Bitmap shown() {
+        Drawable d = getDrawable();
+        return d instanceof android.graphics.drawable.BitmapDrawable
+                ? ((android.graphics.drawable.BitmapDrawable) d).getBitmap() : null;
+    }
+
+    private void sharpen() {
+        Detail from = detail;
+        android.graphics.Bitmap picture = shown();
+        if (from == null || picture == null || getWidth() == 0) {
+            return;
+        }
+        float magnification = current();
+        android.graphics.Bitmap original = compareMode != 0 ? compareOriginal : null;
+        boolean main = from.wanted(picture, magnification);
+        boolean under = original != null && from.wanted(original, magnification);
+        if (!main && !under) {
+            return;
+        }
+        Matrix back = new Matrix();
+        matrix.invert(back);
+        RectF seen = new RectF(0, 0, getWidth(), getHeight());
+        back.mapRect(seen);
+        if (!seen.intersect(0, 0, picture.getWidth(), picture.getHeight())) {
+            return;
+        }
+        float scale = from.scale();
+        RectF part = new RectF((float) Math.floor(seen.left * scale), (float) Math.floor(seen.top * scale),
+                (float) Math.ceil(seen.right * scale), (float) Math.ceil(seen.bottom * scale));
+        RectF at = new RectF(part.left / scale, part.top / scale, part.right / scale, part.bottom / scale);
+        // No finer than the screen can show, which also bounds the memory it takes.
+        int sample = 1;
+        while (part.width() / sample > getWidth() * 1.4f || part.height() / sample > getHeight() * 1.4f) {
+            sample *= 2;
+        }
+        int step = sample;
+        int request = ++wanted;
+        reader.execute(() -> {
+            if (request != wanted) {
+                return;
+            }
+            try {
+                Patch first = main ? new Patch(picture, from.read(picture, part, step), at) : null;
+                Patch second = under ? new Patch(original, from.read(original, part, step), at) : null;
+                post(() -> {
+                    if (request == wanted) {
+                        if (first != null && first.pixels != null) {
+                            patch = first;
+                        }
+                        if (second != null && second.pixels != null) {
+                            originalPatch = second;
+                        }
+                        invalidate();
+                    }
+                });
+            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+                android.util.Log.w("ZoomImageView", "no full detail", e);
+            }
+        });
+    }
+
+    @Override public void setImageMatrix(Matrix m) {
+        super.setImageMatrix(m);
+        // Read once the fingers rest, not on every step of a pinch.
+        if (sharpen != null) {
+            refreshDetail();
+        }
+    }
+
     /** Swaps in another picture of the same size (a graded copy) without losing the zoom. */
     void showVariant(android.graphics.Bitmap bitmap) {
         super.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(), bitmap));
@@ -132,7 +258,9 @@ public class ZoomImageView extends ImageView {
     }
 
     private void zoomBy(float factor, float x, float y) {
-        float next = Math.max(fitScale, Math.min(fitScale * MAX, current() * factor));
+        // Far enough to look at the file's own pixels, however large it is.
+        float most = Math.max(fitScale * MAX, detail == null ? 0 : detail.scale() * 2);
+        float next = Math.max(fitScale, Math.min(most, current() * factor));
         factor = next / current();
         matrix.postScale(factor, factor, x, y);
         fix();
@@ -177,11 +305,18 @@ public class ZoomImageView extends ImageView {
         compareOriginal = original;
         compareMode = mode;
         compareFraction = fraction;
+        refreshDetail();
         invalidate();
     }
 
     @Override protected void onDraw(android.graphics.Canvas canvas) {
         super.onDraw(canvas);
+        if (patch != null && patch.of == shown()) {
+            canvas.save();
+            canvas.concat(getImageMatrix());
+            canvas.drawBitmap(patch.pixels, null, patch.at, sharp);
+            canvas.restore();
+        }
         if (compareMode == 0 || compareOriginal == null) {
             return;
         }
@@ -198,6 +333,9 @@ public class ZoomImageView extends ImageView {
         }
         canvas.concat(getImageMatrix());
         canvas.drawBitmap(compareOriginal, 0, 0, comparePaint);
+        if (originalPatch != null && originalPatch.of == compareOriginal) {
+            canvas.drawBitmap(originalPatch.pixels, null, originalPatch.at, comparePaint);
+        }
         canvas.restore();
     }
 

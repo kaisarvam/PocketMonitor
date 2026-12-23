@@ -77,6 +77,8 @@ final class Gallery {
     private Bitmap photoSmall;
     /** The photo as loaded, before any turning or cropping. */
     private Bitmap photoDecoded;
+    /** The full file behind the photo on screen. */
+    private PhotoDetail photoDetail;
     private com.pocketmonitor.app.video.PhotoFix fix = new com.pocketmonitor.app.video.PhotoFix();
     private final android.content.SharedPreferences fixes;
     private final PhotoEditor editor;
@@ -117,6 +119,7 @@ final class Gallery {
     private final java.util.Set<String> removing = new java.util.HashSet<>();
     private final LinearLayout groupHead;
     private final Button makeSelected;
+    private final Button superSelected;
     private final Favorites favorites;
     private final Button favoriteButton;
     /** Files asked to be deleted, until a fresh listing shows whether they are gone. */
@@ -174,13 +177,13 @@ final class Gallery {
         groupTitle.setTextSize(15);
         groupHead.addView(groupTitle);
         Button make = new Button(context, null, 0, R.style.Chip);
-        make.setText("✦  Merge to HDR");
+        Icons.set(make, R.drawable.ic_merge, "Merge to HDR");
         // The same height as the other top-bar buttons.
         LinearLayout.LayoutParams makePlace = new LinearLayout.LayoutParams(
                 (LinearLayout.LayoutParams) screen.findViewById(R.id.selectionSave).getLayoutParams());
         makePlace.setMarginStart((int) (12 * scale));
         make.setLayoutParams(makePlace);
-        make.setOnClickListener(v -> makeHdr(members(group)));
+        make.setOnClickListener(v -> makeSet(members(group)));
         groupHead.addView(make);
         android.widget.FrameLayout.LayoutParams head = new android.widget.FrameLayout.LayoutParams(-2,
                 -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
@@ -188,7 +191,7 @@ final class Gallery {
         ((android.widget.FrameLayout) screen).addView(groupHead, head);
         // Any few photos can be merged, such as shots taken before sets were remembered.
         makeSelected = new Button(context, null, 0, R.style.Chip);
-        makeSelected.setText("✦  Merge to HDR");
+        Icons.set(makeSelected, R.drawable.ic_merge, "Merge to HDR");
         // Exactly the size and spacing of the buttons it joins.
         makeSelected.setLayoutParams(new LinearLayout.LayoutParams(
                 (LinearLayout.LayoutParams) screen.findViewById(R.id.selectionSave).getLayoutParams()));
@@ -198,6 +201,19 @@ final class Gallery {
             makeHdr(chosen);
         });
         ((LinearLayout) screen.findViewById(R.id.gallerySelection)).addView(makeSelected, 0);
+        // Offered at the foot of the screen: the top bar has no room for another button.
+        superSelected = new Button(context, null, 0, R.style.Chip);
+        Icons.set(superSelected, R.drawable.ic_merge, "Merge to Super Resolution");
+        superSelected.setVisibility(View.GONE);
+        superSelected.setOnClickListener(v -> {
+            List<Media.Item> chosen = new ArrayList<>(selected.values());
+            clearSelection();
+            makeSuper(chosen);
+        });
+        android.widget.FrameLayout.LayoutParams foot = new android.widget.FrameLayout.LayoutParams(-2,
+                (int) (44 * scale), android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        foot.bottomMargin = (int) (16 * scale);
+        ((android.widget.FrameLayout) screen).addView(superSelected, foot);
         favoriteButton = screen.findViewById(R.id.galleryFavorite);
         favoriteButton.setOnClickListener(v -> {
             if (previewing != null) {
@@ -622,6 +638,60 @@ final class Gallery {
         return true;
     }
 
+    /** A set taken for super resolution, or 4 or 9 JPEG photos that can be a grid for it. */
+    private boolean joinable(List<Media.Item> shots) {
+        if (!isSuperSet(shots) && shots.size() != 4 && shots.size() != 9) {
+            return false;
+        }
+        for (Media.Item item : shots) {
+            String name = item.name().toLowerCase(java.util.Locale.ROOT);
+            if (!name.endsWith(".jpg") || name.contains("_hdr") || name.contains("_sr")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Joins a grid again, such as after a merge that was cancelled. */
+    private void makeSuper(List<Media.Item> chosen) {
+        chosen.sort(java.util.Comparator.comparing((Media.Item item) -> item.name()));
+        if (!joinable(chosen)) {
+            android.widget.Toast.makeText(context, "Super resolution needs all the JPEG photos of one set.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        // Photos chosen by hand become a set too, so they show as one tile from now on.
+        if (!isSuperSet(chosen)) {
+            List<String> names = new ArrayList<>();
+            for (Media.Item item : chosen) {
+                names.add(item.name());
+            }
+            SuperCapture.remember(context, names, null);
+            applyFilter();
+        }
+        Network link = camera.network();
+        android.content.Context app = context.getApplicationContext();
+        List<String> names = new ArrayList<>();
+        for (Media.Item item : chosen) {
+            names.add(item.name());
+        }
+        Transfers.add(context, new Transfers.Job() {
+            @Override public String name() {
+                return "Super resolution";
+            }
+
+            @Override public String run(Transfers.Progress progress) throws Exception {
+                SuperCapture.Joined done =
+                        SuperCapture.make(app, link, chosen, progress::cancelled, progress::report);
+                // Only now that the picture is saved, with every join checked, do its source photos go.
+                if (done.sure) {
+                    main.post(() -> removeSources(app, chosen, names));
+                }
+                return done.sure ? done.message : done.message + " The source photos are kept.";
+            }
+        });
+    }
+
     /** Downloads what is needed and merges, in the transfer queue with its progress bar. */
     private void makeHdr(List<Media.Item> chosen) {
         if (!mergeable(chosen)) {
@@ -652,30 +722,33 @@ final class Gallery {
             @Override public String run(Transfers.Progress progress) throws Exception {
                 String saved = HdrCapture.make(app, link, shots, progress::cancelled, progress::report);
                 // Only now that the merged picture is saved do the originals go.
-                main.post(() -> {
-                    if (!shots.get(0).saved) {
-                        hdrSets.markRemove(names);
-                        if (open && !local) {
-                            addMerged();
-                            applyFilter();
-                        }
-                        removeMerged();
-                        return;
-                    }
-                    for (Media.Item item : shots) {
-                        try {
-                            app.getContentResolver().delete(Uri.parse(item.uri), null, null);
-                        } catch (RuntimeException e) {
-                            Log.w(TAG, "original not deleted", e);
-                        }
-                    }
-                    if (open && local) {
-                        openSaved();
-                    }
-                });
+                main.post(() -> removeSources(app, shots, names));
                 return "Saved " + saved + " to Pictures/PocketMonitor";
             }
         });
+    }
+
+    /** After a merge: deletes what it was made from, on the camera or on this device. */
+    private void removeSources(android.content.Context app, List<Media.Item> shots, List<String> names) {
+        if (!shots.get(0).saved) {
+            hdrSets.markRemove(names);
+            if (open && !local) {
+                addMerged();
+                applyFilter();
+            }
+            removeMerged();
+            return;
+        }
+        for (Media.Item item : shots) {
+            try {
+                app.getContentResolver().delete(Uri.parse(item.uri), null, null);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "original not deleted", e);
+            }
+        }
+        if (open && local) {
+            openSaved();
+        }
     }
 
     private void clearSelection() {
@@ -695,7 +768,11 @@ final class Gallery {
         boolean inSet = group != null && !selecting && previewing == null;
         groupHead.setVisibility(inSet ? View.VISIBLE : View.GONE);
         if (inSet) {
-            ((TextView) groupHead.getChildAt(0)).setText("HDR set · " + items.size() + " shots");
+            boolean superSet = isSuperSet(items);
+            ((TextView) groupHead.getChildAt(0)).setText((superSet ? "Super resolution · " : "HDR set · ")
+                    + items.size() + " shots");
+            Icons.set((Button) groupHead.getChildAt(1), R.drawable.ic_merge,
+                    superSet ? "Merge to Super Resolution" : "Merge to HDR");
         }
         screen.findViewById(R.id.gallerySelect).setVisibility(
                 !selecting && previewing == null && !items.isEmpty() ? View.VISIBLE : View.GONE);
@@ -703,12 +780,17 @@ final class Gallery {
                 && group == null && !items.isEmpty() ? View.VISIBLE : View.GONE);
         boolean connected = camera.network() != null;
         if (previewing == null) {
-            back.setText(selecting ? "✕  Cancel" : group != null ? "‹  All files" : connected ? "Live view" : "Back");
+            backLabel(selecting ? "Cancel" : group != null ? "All files" : connected ? "Live view" : "Back",
+                    selecting ? R.drawable.ic_close : R.drawable.ic_back);
         }
         Button source = screen.findViewById(R.id.gallerySource);
-        source.setText(!local ? "Camera  ⇄" : connected ? "On device  ⇄" : "On device");
+        Icons.set(source, local ? R.drawable.ic_folder : R.drawable.ic_swap,
+                !local ? "Camera" : "On device");
         source.setVisibility(!selecting && previewing == null && group == null ? View.VISIBLE : View.GONE);
-        makeSelected.setVisibility(mergeable(new ArrayList<>(selected.values())) ? View.VISIBLE : View.GONE);
+        makeSelected.setVisibility(mergeable(new ArrayList<>(selected.values()))
+                && !isSuperSet(new ArrayList<>(selected.values())) ? View.VISIBLE : View.GONE);
+        superSelected.setVisibility(choosing && joinable(new ArrayList<>(selected.values()))
+                ? View.VISIBLE : View.GONE);
         // What is already here needs no download.
         screen.findViewById(R.id.selectionSave).setVisibility(local ? View.GONE : View.VISIBLE);
         int shown = 0;
@@ -716,13 +798,14 @@ final class Gallery {
             shown += behind(item).size();
         }
         ((TextView) screen.findViewById(R.id.selectionCount)).setText(selected.size() + " of " + shown + " selected");
-        ((Button) screen.findViewById(R.id.selectionAll)).setText(allSelected() ? "Deselect all" : "Select all");
+        Icons.set((Button) screen.findViewById(R.id.selectionAll), R.drawable.ic_select,
+                allSelected() ? "Deselect all" : "Select all");
         for (int id : new int[] {R.id.selectionSave, R.id.selectionFavorite, R.id.selectionDelete}) {
             View action = screen.findViewById(id);
             action.setEnabled(!selected.isEmpty());
             action.setAlpha(selected.isEmpty() ? 0.4f : 1f);
         }
-        ((Button) screen.findViewById(R.id.selectionSave)).setText("⬇  Download");
+        Icons.set((Button) screen.findViewById(R.id.selectionSave), R.drawable.ic_download, "Download");
     }
 
     private void applyFilter() {
@@ -752,7 +835,8 @@ final class Gallery {
             items = tiles;
         }
         int[] filters = {R.id.filterAll, R.id.filterVideos, R.id.filterPhotos, R.id.filterFavorites};
-        String[] names = {"All", "Videos", "Photos", "★ Favorites"};
+        String[] names = {"All", "Videos", "Photos", "Favorites"};
+        int[] symbols = {R.drawable.ic_gallery, R.drawable.ic_video, R.drawable.ic_photo, R.drawable.ic_star};
         int[] counts = new int[filters.length];
         for (Media.Item item : all) {
             counts[0]++;
@@ -763,7 +847,7 @@ final class Gallery {
         }
         for (int i = 0; i < filters.length; i++) {
             Button chip = screen.findViewById(filters[i]);
-            chip.setText(names[i] + "  " + counts[i]);
+            Icons.set(chip, symbols[i], names[i] + "  " + counts[i]);
             chip.setActivated(i == filter);
             chip.setAlpha(i == filter ? 1f : 0.55f);
         }
@@ -843,9 +927,22 @@ final class Gallery {
         }
     }
 
-    /** A picture this app merged from an HDR set. */
+    /** A picture this app merged from a set. */
     static boolean isMerged(String name) {
-        return name.matches(".*_HDR( \\(\\d+\\))?\\.jpg");
+        return name.matches(".*_(HDR|SR)( \\(\\d+\\))?\\.jpg");
+    }
+
+    private boolean isSuperSet(List<Media.Item> shots) {
+        return !shots.isEmpty() && hdrSets.isSuper(shots.get(0).name());
+    }
+
+    /** Merges a set the way it was taken. */
+    private void makeSet(List<Media.Item> shots) {
+        if (isSuperSet(shots)) {
+            makeSuper(new ArrayList<>(shots));
+        } else {
+            makeHdr(shots);
+        }
     }
 
     /** Merged HDR pictures live on this device; the camera's list shows them where their shots were. */
@@ -884,7 +981,7 @@ final class Gallery {
         removeMerged();
     }
 
-    /** Deletes camera originals whose HDR picture is saved, when nothing else is in the way. */
+    /** Deletes camera originals whose merged picture is saved, when nothing else is in the way. */
     private void removeMerged() {
         if (!open || local || previewing != null || selecting || editor.isOpen() || !deleting.isEmpty()
                 || grid.getVisibility() != View.VISIBLE) {
@@ -904,7 +1001,7 @@ final class Gallery {
 
     private void showFavorite() {
         boolean on = previewing != null && favorites.has(previewing.name());
-        favoriteButton.setText(on ? "★" : "☆");
+        Icons.set(favoriteButton, on ? R.drawable.ic_star : R.drawable.ic_star_border, "Favorite");
         favoriteButton.setTextColor(on ? 0xFFFFB300 : 0xFFFFFFFF);
         favoriteButton.setContentDescription(on ? "Remove from favorites" : "Add to favorites");
     }
@@ -1081,7 +1178,7 @@ final class Gallery {
         compareMode = 0;
         compareFraction = 0.5f;
         compareOverlay.setMode(0, 0.5f);
-        compareModeButton.setText("Compare");
+        Icons.set(compareModeButton, R.drawable.ic_compare, "Compare");
         compareModeButton.setVisibility(View.GONE);
         showSelection();
         say(null);
@@ -1104,14 +1201,14 @@ final class Gallery {
         video.setVisibility(View.GONE);
         picture.setVisibility(View.GONE);
         grid.setVisibility(View.GONE);
-        back.setText("Back");
+        backLabel("Back", R.drawable.ic_back);
         screen.findViewById(R.id.galleryFilters).setVisibility(View.GONE);
         screen.findViewById(R.id.gallerySelect).setVisibility(View.GONE);
         screen.findViewById(R.id.galleryClear).setVisibility(View.GONE);
         screen.findViewById(R.id.gallerySource).setVisibility(View.GONE);
         editWhenShown = false;
         TextView note = screen.findViewById(R.id.galleryNote);
-        note.setText(!item.isVideo() ? "From camera · reduced resolution"
+        note.setText(!item.isVideo() ? "From camera"
                 : item.proxy != null ? "From camera · low resolution" : "From camera");
         note.setVisibility(item.saved ? View.GONE : View.VISIBLE);
         loadEdit(item);
@@ -1119,10 +1216,12 @@ final class Gallery {
         compareMode = 0;
         compareFraction = 0.5f;
         compareOverlay.setMode(0, 0.5f);
-        compareModeButton.setText("Compare");
+        Icons.set(compareModeButton, R.drawable.ic_compare, "Compare");
         photoOriginal = null;
         photoSmall = null;
         photoDecoded = null;
+        photoDetail = null;
+        ((ZoomImageView) picture).setDetail(null);
         photoShowsOriginal = false;
         editButton.setVisibility(View.VISIBLE);
         showPreviewLutState();
@@ -1155,14 +1254,19 @@ final class Gallery {
                         CameraFiles.trimPreviews(context);
                         keep(link, item, item.path, kept, request);
                     }
-                    Bitmap bitmap = CameraFiles.decode(kept, 2560);
+                    // Ordinary photos fit whole; larger ones are read part by part as they are magnified.
+                    Bitmap bitmap = CameraFiles.decode(kept, 4096);
+                    PhotoDetail full = PhotoDetail.open(kept, bitmap);
                     main.post(() -> {
                         if (request == showing) {
                             say(bitmap == null ? "This file could not be shown." : null);
                             picture.setImageBitmap(bitmap);
                             picture.setVisibility(View.VISIBLE);
                             photoDecoded = bitmap;
+                            photoDetail = full;
+                            ((ZoomImageView) picture).setDetail(full);
                             photoOriginal = bitmap == null ? null : fix.reshape(bitmap);
+                            madeOriginal();
                             if (photoOriginal != bitmap) {
                                 picture.setImageBitmap(photoOriginal);
                             }
@@ -1245,6 +1349,7 @@ final class Gallery {
             menu.getMenu().add(0, 2, 0, "Share original");
         }
         menu.getMenu().add(0, 3, 0, "Save a copy with your edits…");
+        Icons.menu(menu);
         menu.setOnMenuItemClickListener(chosen -> {
             Media.Item item = previewing;
             if (item == null) {
@@ -1495,6 +1600,7 @@ final class Gallery {
             menu.getMenu().add(0, 6, 0, "Presets…");
         }
         menu.getMenu().add(0, 7, 0, "Reset edit");
+        Icons.menu(menu);
         menu.setOnMenuItemClickListener(chosen -> {
             switch (chosen.getItemId()) {
                 case 1:
@@ -1532,6 +1638,14 @@ final class Gallery {
         menu.show();
     }
 
+    /** The photo with its crop and rotation only, for full detail when magnified. */
+    private void madeOriginal() {
+        if (photoDetail != null && photoOriginal != null) {
+            photoDetail.made(photoOriginal, fix, null, false, 1f);
+            ((ZoomImageView) picture).refreshDetail();
+        }
+    }
+
     private static Bitmap smaller(Bitmap bitmap) {
         float f = 1000f / Math.max(bitmap.getWidth(), bitmap.getHeight());
         return f >= 1f ? bitmap : Bitmap.createScaledBitmap(bitmap,
@@ -1550,6 +1664,7 @@ final class Gallery {
         }
         if (shape) {
             photoOriginal = fix.reshape(photoDecoded);
+            madeOriginal();
             photoSmall = smaller(photoOriginal);
             picture.setImageBitmap(photoOriginal);
         }
@@ -1773,7 +1888,7 @@ final class Gallery {
     private void showPreviewLutState() {
         boolean graded = previewKey != null || !grade.isNeutral()
                 || previewing != null && !previewing.isVideo() && !fix.isNeutral();
-        editButton.setText(graded ? "Edit • ▾" : "Edit ▾");
+        Icons.set(editButton, R.drawable.ic_edit, graded ? "Edit • ▾" : "Edit ▾");
         compareButton.setVisibility(graded ? View.VISIBLE : View.GONE);
         compareModeButton.setVisibility(graded ? View.VISIBLE : View.GONE);
         if (!graded && compareMode != 0) {
@@ -1973,6 +2088,7 @@ final class Gallery {
         Bitmap small = photoSmall;
         Bitmap original = photoOriginal;
         Bitmap decoded = photoDecoded;
+        PhotoDetail detail = photoDetail;
         gradeWork.execute(() -> {
             if (request != lutRequest) {
                 return; // a newer slider position is already waiting
@@ -1996,6 +2112,12 @@ final class Gallery {
                         graded = graded.copy(Bitmap.Config.ARGB_8888, true);
                         retouch.retouch(graded);
                     }
+                    if (detail != null) {
+                        // A look put on the small copy is soft as soon as that copy is stretched.
+                        boolean fromSmall = lut != null && !fine && retouch.strokes.isEmpty();
+                        detail.made(graded, retouch, lut, true,
+                                fromSmall ? quick.getWidth() / (float) base.getWidth() : 1f);
+                    }
                 }
                 Bitmap ready = graded;
                 main.post(() -> {
@@ -2016,6 +2138,12 @@ final class Gallery {
                         + e.getMessage(), android.widget.Toast.LENGTH_LONG).show());
             }
         });
+    }
+
+    /** The corner button: an arrow to go back, a cross to drop a selection. */
+    private void backLabel(String text, int symbol) {
+        back.setText(text);
+        back.setCompoundDrawablesRelativeWithIntrinsicBounds(symbol, 0, 0, 0);
     }
 
     private static boolean isRaw(Media.Item item) {
@@ -2166,31 +2294,38 @@ final class Gallery {
             if (cell == null) {
                 cell = new LinearLayout(context);
                 cell.setOrientation(LinearLayout.VERTICAL);
-                android.widget.FrameLayout frame = new android.widget.FrameLayout(context);
+                // A rounded picture in the camera's own shape, however wide the column is.
+                android.widget.FrameLayout frame = new android.widget.FrameLayout(context) {
+                    @Override protected void onMeasure(int width, int height) {
+                        super.onMeasure(width, MeasureSpec.makeMeasureSpec(
+                                MeasureSpec.getSize(width) * 9 / 16, MeasureSpec.EXACTLY));
+                    }
+                };
+                frame.setBackgroundResource(R.drawable.bg_card);
+                frame.setClipToOutline(true);
                 ImageView image = new ImageView(context);
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                image.setBackgroundColor(0xFF222222);
                 float density = context.getResources().getDisplayMetrics().density;
                 frame.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
                 TextView badge = new TextView(context);
                 badge.setTextColor(0xFFFFFFFF);
-                badge.setTextSize(17);
-                badge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                badge.getPaint().setFakeBoldText(true);
-                badge.setPadding((int) (9 * density), (int) (3 * density), (int) (9 * density), (int) (3 * density));
+                badge.setTextSize(11);
+                badge.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+                badge.setLetterSpacing(0.04f);
+                badge.setPadding((int) (8 * density), (int) (2 * density), (int) (8 * density), (int) (2 * density));
                 android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-                pill.setColor(0xD9000000);
-                pill.setCornerRadius(6 * density);
+                pill.setColor(0xCC000000);
+                pill.setCornerRadius(10 * density);
                 badge.setBackground(pill);
                 android.widget.FrameLayout.LayoutParams corner = new android.widget.FrameLayout.LayoutParams(-2, -2);
-                corner.setMargins((int) (6 * density), (int) (6 * density), 0, 0);
+                corner.setMargins((int) (8 * density), (int) (8 * density), 0, 0);
                 frame.addView(badge, corner);
                 // A set can be merged from its tile, in the corner opposite its badge.
                 TextView make = new TextView(context);
-                make.setText("✦  Merge to HDR");
+                Icons.set(make, R.drawable.ic_merge, "Merge to HDR");
                 make.setTextColor(0xFFFFFFFF);
                 make.setTextSize(15);
-                make.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                make.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
                 make.setGravity(android.view.Gravity.CENTER);
                 make.setPadding((int) (14 * density), 0, (int) (14 * density), 0);
                 android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable();
@@ -2203,9 +2338,11 @@ final class Gallery {
                 opposite.setMargins(0, 0, (int) (6 * density), (int) (6 * density));
                 frame.addView(make, opposite);
                 cell.addView(frame, new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, (int) (130 * density)));
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                 TextView name = new TextView(context);
-                name.setTextColor(0xFFFFFFFF);
+                name.setTextSize(12);
+                name.setTextColor(context.getColor(R.color.muted));
+                name.setPadding((int) (4 * density), (int) (6 * density), (int) (4 * density), 0);
                 name.setSingleLine();
                 cell.addView(name);
             }
@@ -2214,13 +2351,20 @@ final class Gallery {
             ImageView image = (ImageView) frame.getChildAt(0);
             List<Media.Item> shots = group == null ? set(item) : null;
             TextView make = (TextView) frame.getChildAt(2);
-            boolean offer = shots != null && !selecting && mergeable(shots);
+            boolean superSet = shots != null && isSuperSet(shots);
+            boolean offer = shots != null && !selecting && (superSet ? joinable(shots) : mergeable(shots));
+            Icons.set(make, R.drawable.ic_merge, superSet ? "Merge" : "Merge to HDR");
             make.setVisibility(offer ? View.VISIBLE : View.GONE);
-            make.setOnClickListener(offer ? v -> makeHdr(shots) : null);
+            make.setOnClickListener(offer ? v -> makeSet(shots) : null);
             // Set after the listener, which would otherwise take the taps meant for the rest of the tile.
             make.setClickable(offer);
             make.setFocusable(false);
-            if (shots == null && isMerged(item.name())) {
+            if (shots == null && item.name().contains("_SR")) {
+                TextView badge = (TextView) frame.getChildAt(1);
+                badge.setTag(null);
+                badge.setText("SUPER RES");
+                badge.setVisibility(View.VISIBLE);
+            } else if (shots == null && isMerged(item.name())) {
                 TextView badge = (TextView) frame.getChildAt(1);
                 badge.setTag(null);
                 badge.setText("HDR");
@@ -2230,7 +2374,7 @@ final class Gallery {
             } else {
                 TextView badge = (TextView) frame.getChildAt(1);
                 badge.setTag(null);
-                badge.setText("HDR · " + shots.size());
+                badge.setText((superSet ? "SUPER RES · " : "HDR · ") + shots.size());
                 badge.setVisibility(View.VISIBLE);
             }
             image.setImageBitmap(null);
@@ -2238,7 +2382,18 @@ final class Gallery {
             ((TextView) cell.getChildAt(1)).setText((selected.containsKey(item.path) ? "✓ " : "")
                     + (favorites.has(item.name()) ? "★ " : "")
                     + (item.isVideo() ? "▶ " : "") + label(item.name()) + (edits.has(item.name()) || fixes.contains(item.name()) ? "  · edited" : ""));
-            cell.setBackgroundColor(selected.containsKey(item.path) ? 0xFF5A4A10 : 0);
+            // A picked tile wears a ring over the picture, so its size never changes.
+            boolean picked = selected.containsKey(item.path);
+            android.graphics.drawable.GradientDrawable ring = null;
+            if (picked) {
+                float density = context.getResources().getDisplayMetrics().density;
+                ring = new android.graphics.drawable.GradientDrawable();
+                ring.setCornerRadius(18 * density);
+                ring.setStroke((int) (3 * density), context.getColor(R.color.accent));
+                ring.setColor(0x33FFC233);
+            }
+            frame.setForeground(ring);
+            ((TextView) cell.getChildAt(1)).setTextColor(context.getColor(picked ? R.color.accent : R.color.muted));
             thumbnail(item, bitmap -> {
                 if (item.path.equals(image.getTag())) {
                     image.setImageBitmap(bitmap);

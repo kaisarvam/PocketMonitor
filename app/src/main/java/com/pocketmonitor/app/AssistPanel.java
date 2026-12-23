@@ -1,6 +1,5 @@
 package com.pocketmonitor.app;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.widget.LinearLayout;
@@ -42,7 +41,14 @@ final class AssistPanel {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(context, 18);
         box.setPadding(pad, pad, pad, dp(context, 8));
-        box.addView(heading(context, "Monitor aids"));
+        LinearLayout top = new LinearLayout(context);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView title = heading(context, "Monitor aids");
+        title.setTextSize(20);
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        top.addView(CameraControls.closeButton(context),
+                new LinearLayout.LayoutParams(dp(context, 44), dp(context, 44)));
+        box.addView(top);
         box.addView(toggle(context, s, "Thirds grid", GRID, false, changed));
         box.addView(toggle(context, s, "Level (from the gimbal)", LEVEL, false, changed));
         box.addView(toggle(context, s, "Histogram", HISTOGRAM, false, changed));
@@ -62,7 +68,7 @@ final class AssistPanel {
         box.addView(toggle(context, s, "Keep the screen on", KEEP_AWAKE, true, changed));
         ScrollView scroll = new ScrollView(context);
         scroll.addView(box);
-        CameraControls.present(new AlertDialog.Builder(context).setView(scroll).setPositiveButton("Close", null));
+        CameraControls.sheet(context, scroll, null);
     }
 
     private static TextView heading(Context context, String text) {

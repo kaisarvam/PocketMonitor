@@ -56,4 +56,23 @@ public class VideoAndStatusTest {
         assertTrue(status.recording);
         assertEquals(65, status.elapsedSeconds);
     }
+
+    @Test public void chargingIsReadFromTheBatteryReport() {
+        CameraStatus status = new CameraStatus();
+        byte[] p = new byte[34];
+        p[20] = 63;
+        // As a charging Pocket 4P sends it: 1995 mA in.
+        p[5] = (byte) 0xCB;
+        p[6] = 0x07;
+        p[32] = 2;
+        assertTrue(status.apply(new DumlFrame(1, 2, 0, 0, 0x0D, 0x02, p)));
+        assertTrue(status.charging && status.copy().charging);
+        // -500 mA: running off the battery.
+        p[5] = 0x0C;
+        p[6] = (byte) 0xFE;
+        p[7] = (byte) 0xFF;
+        p[8] = (byte) 0xFF;
+        assertTrue(status.apply(new DumlFrame(1, 2, 0, 0, 0x0D, 0x02, p)));
+        assertTrue(!status.charging && status.battery == 63);
+    }
 }

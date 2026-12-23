@@ -341,13 +341,13 @@ final class PathFollower {
     }
 
     private void updateButtons() {
-        play.setText(playing ? "Stop" : "Play");
+        Icons.set(play, playing ? R.drawable.ic_stop : R.drawable.ic_play, playing ? "Stop" : "Play");
         play.setEnabled(playing || points.size() >= 2);
         play.setAlpha(play.isEnabled() ? 1f : 0.5f);
         time.setText(LENGTHS[length] == 0 ? "Auto" : LENGTHS[length] + " s");
-        live.setText(liveOn ? "Live: On" : "Live: Off");
+        Icons.set(live, R.drawable.ic_video, liveOn ? "Live: On" : "Live: Off");
         live.setActivated(liveOn);
         loop.setActivated(looping);
-        loop.setText(looping ? "Loop on" : "Loop off");
+        Icons.set(loop, R.drawable.ic_loop, looping ? "Loop on" : "Loop off");
     }
 }

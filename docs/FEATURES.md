@@ -12,15 +12,17 @@ Checked on an Osmo Pocket 4 Pro with a Xiaomi Mi Pad 6.
 | Manual HDR with per-shot ISO and shutter | Untested |
 | Merge to HDR from the gallery | Partly confirmed |
 | Photo mode, aspect ratio, file type, timer | Partly confirmed |
+| Manual Super Resolution: very wide areas and large grids | Simulated shots only, on a PC |
 | Photo editor and RAW editing | Partly confirmed |
 | Saved files without the camera | Partly confirmed |
 | Gimbal joysticks, recentre, gauges, basic paths | Confirmed |
 | Gentle, eased gimbal and zoom movement | Confirmed on a stationary camera; not yet while filming |
 | Joystick stops short of the ends of the gimbal's travel | Confirmed |
 | Drawn path traced along its line; Loop retraces it | Confirmed |
-| Camera's own turn or zoom during a special move | Partly confirmed |
 | Top bar ISO, shutter and LUT name; clean view | Confirmed |
-| Special moves guide (ten animated tutorials) | Confirmed |
+| Special moves (60 animated tutorials with an app walkthrough) | Screens confirmed on a tablet; the moves have not all been filmed |
+| Offline mode: tutorials, app guides, saved files | Confirmed |
+| Mode bar, photo type selector, side panels and icons | Confirmed on a tablet; not on a phone screen |
 | Fixed path durations | Untested |
 | Path pad limited to the usable gimbal range | Confirmed |
 | Face suggestions | Confirmed |

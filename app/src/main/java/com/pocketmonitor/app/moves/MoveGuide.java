@@ -13,48 +13,43 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.pocketmonitor.app.Icons;
 import com.pocketmonitor.app.R;
 
-/** The special moves screen, and the small reminder that stays on the live view while filming. */
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The special moves tutorials, and the small reminder that can stay on the live view while filming. It only
+ * teaches: nothing here moves the camera, and it works without one.
+ */
 public final class MoveGuide {
-    /** What a move needs of the camera. */
-    public interface Camera {
-        void setUp(int follow, int speed, double zoom);
-
-        /** Turns the gimbal to these angles, taking {@code tenths} of a second. */
-        void point(float pan, float tilt, int tenths);
-
-        void zoomTo(double factor);
-
-        /** Stops the gimbal where it is. */
-        void halt();
-
-        /** The gimbal's reported angles, NaN before the first report, and the reported zoom. */
-        float pan();
-
-        float tilt();
-
-        double zoom();
-    }
-
     private static final long FRAME_MS = 33;
-    private static final int ACCENT = 0xFFFFC83D;
+    private static final int ACCENT = 0xFFFFC233;
 
     private final Activity activity;
-    private final MoveRunner runner;
-    private final Button start;
+    private final View live;
     private final FrameLayout screen;
     private final LinearLayout reminder;
 
-    private final LinearLayout list;
+    private final ScrollView names;
+    private final Button[] items = new Button[Moves.ALL.length];
+    private final Button shotTab;
+    private final Button appTab;
+    private final LinearLayout shotViews;
+    private final LinearLayout appViews;
     private final MoveView picture;
     private final MoveView map;
+    private final ControlView controls;
+    private final TextView caption;
     private final TextView title;
     private final TextView facts;
     private final TextView checks;
-    private final TextView[] lines = new TextView[4];
+    private final LinearLayout linesBox;
+    private final List<TextView> lines = new ArrayList<>();
     private final ScrollView text;
     private final Button pause;
+    private final Button film;
 
     private final MoveView small;
     private final TextView smallTitle;
@@ -62,16 +57,24 @@ public final class MoveGuide {
     private final TextView smallCount;
 
     private Move move = Moves.ALL[0];
+    private List<Controls.Action> actions = Controls.of(move);
+    /** True while the tutorial shows the app's buttons rather than the shot. */
+    private boolean inApp;
+    private int shownAction = -1;
     private long started;
     private long pausedAt = -1;
     private int reminderStep;
 
     private final Runnable frame = this::tick;
 
-    /** Adds the screen and the reminder to {@code parent}, just under {@code below}. */
-    public MoveGuide(Activity activity, ViewGroup parent, View below, Camera camera) {
+    /**
+     * @param root the whole window, so the tutorials open with or without a camera
+     * @param below the view of {@code root} the tutorials sit under
+     * @param live the live view, which holds the reminder
+     */
+    public MoveGuide(Activity activity, ViewGroup root, View below, FrameLayout live) {
         this.activity = activity;
-        runner = new MoveRunner(camera);
+        this.live = live;
 
         screen = new FrameLayout(activity);
         screen.setBackgroundColor(0xFF0D0E12);
@@ -79,37 +82,75 @@ public final class MoveGuide {
         screen.setVisibility(View.GONE);
 
         LinearLayout column = box(LinearLayout.VERTICAL);
-        column.setPadding(dp(20), dp(28), dp(20), dp(16));
+        column.setPadding(dp(20), dp(12), dp(20), dp(16));
         screen.addView(column, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout header = box(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(label("Special moves", 22, 0xFFFFFFFF), new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(button("Close", v -> close()), new LinearLayout.LayoutParams(-2, dp(44)));
+        TextView heading = label("", 22, 0xFFFFFFFF);
+        Icons.set(heading, R.drawable.ic_moves, "Special moves \u00b7 " + Moves.ALL.length + " tutorials");
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(button("Close", R.drawable.ic_close, v -> close()), new LinearLayout.LayoutParams(-2, dp(44)));
         column.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout body = box(LinearLayout.HORIZONTAL);
-        column.addView(body, margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 12, 0, 0));
+        column.addView(body, margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 10, 0, 0));
 
-        list = box(LinearLayout.VERTICAL);
-        ScrollView names = new ScrollView(activity);
+        LinearLayout list = box(LinearLayout.VERTICAL);
+        names = new ScrollView(activity);
         names.addView(list);
-        body.addView(names, new LinearLayout.LayoutParams(dp(170), -1));
+        body.addView(names, new LinearLayout.LayoutParams(dp(230), -1));
+        String category = "";
         for (int i = 0; i < Moves.ALL.length; i++) {
             Move choice = Moves.ALL[i];
+            if (!choice.category.equals(category)) {
+                category = choice.category;
+                TextView group = label(category.toUpperCase(java.util.Locale.ROOT), 11, ACCENT);
+                group.setLetterSpacing(0.08f);
+                group.setPadding(dp(6), dp(i == 0 ? 0 : 10), 0, dp(6));
+                list.addView(group);
+            }
             Button item = button((i + 1) + "  " + choice.name, v -> choose(choice));
             item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            list.addView(item, margins(new LinearLayout.LayoutParams(-1, dp(46)), 0, 0, 0, 8));
+            item.setMaxLines(1);
+            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            items[i] = item;
+            list.addView(item, margins(new LinearLayout.LayoutParams(-1, dp(40)), 0, 0, 0, 6));
         }
 
-        LinearLayout views = box(LinearLayout.VERTICAL);
-        body.addView(views, margins(new LinearLayout.LayoutParams(0, -1, 1.2f), 16, 0, 0, 0));
-        views.addView(label("What your camera sees", 12, 0xB3FFFFFF));
+        LinearLayout middle = box(LinearLayout.VERTICAL);
+        body.addView(middle, margins(new LinearLayout.LayoutParams(0, -1, 1.7f), 16, 0, 0, 0));
+        LinearLayout tabs = box(LinearLayout.HORIZONTAL);
+        tabs.setBackgroundResource(R.drawable.bg_float);
+        tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
+        shotTab = button("The shot", R.drawable.ic_video, v -> show(false));
+        appTab = button("In the app", R.drawable.ic_monitor, v -> show(true));
+        for (Button tab : new Button[] {shotTab, appTab}) {
+            tab.setBackgroundResource(R.drawable.bg_segment);
+            tabs.addView(tab, new LinearLayout.LayoutParams(0, dp(38), 1));
+        }
+        middle.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+
+        shotViews = box(LinearLayout.VERTICAL);
+        middle.addView(shotViews, margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 8, 0, 0));
+        shotViews.addView(label("What your camera sees", 12, 0xB3FFFFFF));
         picture = new MoveView(activity, false);
-        views.addView(framed(picture), margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 4, 0, 8));
-        views.addView(label("Where you move", 12, 0xB3FFFFFF));
+        shotViews.addView(framed(picture), margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 4, 0, 8));
+        shotViews.addView(label("Where you move", 12, 0xB3FFFFFF));
         map = new MoveView(activity, true);
-        views.addView(framed(map), margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 4, 0, 0));
+        shotViews.addView(framed(map), margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 4, 0, 0));
+
+        appViews = box(LinearLayout.VERTICAL);
+        appViews.setGravity(Gravity.CENTER);
+        middle.addView(appViews, margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 8, 0, 0));
+        controls = new ControlView(activity);
+        appViews.addView(framed(controls), new LinearLayout.LayoutParams(-1, -2));
+        caption = label("", 16, 0xFFFFFFFF);
+        caption.setGravity(Gravity.CENTER);
+        caption.setMinLines(2);
+        caption.setBackgroundResource(R.drawable.bg_card);
+        caption.setPadding(dp(14), dp(10), dp(14), dp(10));
+        appViews.addView(caption, margins(new LinearLayout.LayoutParams(-1, -2), 0, 10, 0, 0));
 
         LinearLayout right = box(LinearLayout.VERTICAL);
         body.addView(right, margins(new LinearLayout.LayoutParams(0, -1, 1), 16, 0, 0, 0));
@@ -122,27 +163,20 @@ public final class MoveGuide {
         checks.setBackgroundResource(R.drawable.bg_card);
         checks.setPadding(dp(14), dp(10), dp(14), dp(12));
         words.addView(checks, margins(new LinearLayout.LayoutParams(-1, -2), 0, 12, 0, 8));
-        for (int i = 0; i < lines.length; i++) {
-            int index = i;
-            lines[i] = label("", 15, 0xFFFFFFFF);
-            lines[i].setPadding(dp(12), dp(8), dp(12), dp(8));
-            lines[i].setOnClickListener(v -> jump(index));
-            words.addView(lines[i], margins(new LinearLayout.LayoutParams(-1, -2), 0, 4, 0, 0));
-        }
+        linesBox = box(LinearLayout.VERTICAL);
+        words.addView(linesBox);
         text = new ScrollView(activity);
         text.addView(words);
         right.addView(text, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout actions = box(LinearLayout.HORIZONTAL);
-        pause = button("Pause", v -> togglePause());
-        actions.addView(pause, new LinearLayout.LayoutParams(0, dp(46), 0.8f));
-        actions.addView(button("Set up camera", v -> setUp()),
-                margins(new LinearLayout.LayoutParams(0, dp(46), 1.2f), 8, 0, 0, 0));
-        actions.addView(button("Use while filming", v -> remind()),
-                margins(new LinearLayout.LayoutParams(0, dp(46), 1.3f), 8, 0, 0, 0));
-        right.addView(actions, margins(new LinearLayout.LayoutParams(-1, -2), 0, 10, 0, 0));
+        LinearLayout buttons = box(LinearLayout.HORIZONTAL);
+        pause = button("Pause", R.drawable.ic_pause, v -> togglePause());
+        buttons.addView(pause, new LinearLayout.LayoutParams(0, dp(46), 1));
+        film = button("Use while filming", R.drawable.ic_video, v -> remind());
+        buttons.addView(film, margins(new LinearLayout.LayoutParams(0, dp(46), 1.5f), 8, 0, 0, 0));
+        right.addView(buttons, margins(new LinearLayout.LayoutParams(-1, -2), 0, 10, 0, 0));
 
-        // One low strip above the zoom bar, so the picture stays clear while filming.
+        // One low strip under the top bar, clear of the zoom bar and the gimbal buttons.
         reminder = box(LinearLayout.HORIZONTAL);
         reminder.setGravity(Gravity.CENTER_VERTICAL);
         reminder.setBackgroundResource(R.drawable.bg_sheet);
@@ -161,17 +195,17 @@ public final class MoveGuide {
         smallStep = label("", 12, 0xFFFFFFFF);
         smallStep.setLineSpacing(0, 1);
         beside.addView(smallStep);
-        reminder.addView(button("Next", v -> remindStep(reminderStep + 1)), new LinearLayout.LayoutParams(-2, dp(36)));
-        start = button("", v -> startOrStop());
-        reminder.addView(start, margins(new LinearLayout.LayoutParams(-2, dp(36)), 6, 0, 0, 0));
-        reminder.addView(button("✕", v -> closeReminder()), margins(new LinearLayout.LayoutParams(dp(40), dp(36)), 6, 0, 0, 0));
+        reminder.addView(button("Next", R.drawable.ic_next, v -> remindStep(reminderStep + 1)),
+                new LinearLayout.LayoutParams(-2, dp(36)));
+        reminder.addView(button("", R.drawable.ic_close, v -> closeReminder()),
+                margins(new LinearLayout.LayoutParams(dp(44), dp(36)), 6, 0, 0, 0));
 
-        int index = parent.indexOfChild(below);
         FrameLayout.LayoutParams card = new FrameLayout.LayoutParams(dp(560), -2,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        card.bottomMargin = dp(78);
-        parent.addView(reminder, index, card);
-        parent.addView(screen, index + 1, new FrameLayout.LayoutParams(-1, -1));
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        card.topMargin = dp(60);
+        live.addView(reminder, card);
+        int index = root.indexOfChild(below);
+        root.addView(screen, index < 0 ? root.getChildCount() : index, new FrameLayout.LayoutParams(-1, -1));
     }
 
     public boolean isOpen() {
@@ -179,8 +213,9 @@ public final class MoveGuide {
     }
 
     public void open() {
-        runner.stop();
         reminder.setVisibility(View.GONE);
+        // The reminder belongs on the live view, so without a camera there is nothing to use it on.
+        film.setVisibility(live.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
         screen.setVisibility(View.VISIBLE);
         choose(move);
     }
@@ -190,64 +225,79 @@ public final class MoveGuide {
         screen.removeCallbacks(frame);
     }
 
-    /** The operator took the gimbal or the zoom, or the app left the screen: the move lets go. */
-    public void interrupt() {
-        if (runner.running()) {
-            runner.stop();
-            showStart("Run again");
-        }
-    }
-
     public void closeReminder() {
-        runner.stop();
         reminder.setVisibility(View.GONE);
         screen.removeCallbacks(frame);
     }
 
     private void choose(Move next) {
         move = next;
+        actions = Controls.of(next);
         title.setText(next.name);
         String gear = next.monopod ? "Monopod required" : "Hand-held, no monopod needed";
-        SpannableString line = new SpannableString(next.level + "  ·  " + gear + "\n" + next.summary);
+        SpannableString line = new SpannableString(next.level + "  \u00b7  " + gear + "\n" + next.summary);
         line.setSpan(new ForegroundColorSpan(ACCENT), 0, line.toString().indexOf('\n'), 0);
         facts.setText(line);
-        StringBuilder before = new StringBuilder("Before you start");
-        for (String check : next.before) {
-            before.append("\n•  ").append(check);
+        for (int i = 0; i < items.length; i++) {
+            items[i].setActivated(Moves.ALL[i] == next);
         }
-        before.append("\n•  Camera setup: ").append(setting(next));
-        before.append("\n•  The camera ").append(next.cameraPart);
+        show(inApp);
+    }
+
+    /** Shows either the shot and where to walk, or the app's buttons, from the beginning. */
+    private void show(boolean app) {
+        inApp = app;
+        shotTab.setActivated(!app);
+        appTab.setActivated(app);
+        shotViews.setVisibility(app ? View.GONE : View.VISIBLE);
+        appViews.setVisibility(app ? View.VISIBLE : View.GONE);
+        StringBuilder before = new StringBuilder("Before you start");
+        for (String check : move.before) {
+            before.append("\n\u2022  ").append(check);
+        }
+        before.append("\n\u2022  Film in ").append(move.mode).append(", ").append(move.zoom).append("\u00d7 zoom.");
         SpannableString styled = new SpannableString(before);
         styled.setSpan(new ForegroundColorSpan(ACCENT), 0, "Before you start".length(), 0);
         checks.setText(styled);
-        for (int i = 0; i < list.getChildCount(); i++) {
-            list.getChildAt(i).setActivated(Moves.ALL[i] == next);
+        checks.setVisibility(app ? View.GONE : View.VISIBLE);
+        linesBox.removeAllViews();
+        lines.clear();
+        int count = app ? actions.size() : move.steps.length;
+        for (int i = 0; i < count; i++) {
+            int index = i;
+            TextView item = label("", app ? 14 : 15, 0xFFFFFFFF);
+            item.setOnClickListener(v -> jump(index));
+            linesBox.addView(item, margins(new LinearLayout.LayoutParams(-1, -2), 0, 4, 0, 0));
+            lines.add(item);
         }
+        shownAction = -1;
         text.scrollTo(0, 0);
         jump(0);
     }
 
-    private static String setting(Move move) {
-        String follow = move.follow == 2 ? "Follow" : move.follow == 3 ? "Tilt locked" : "Direction lock";
-        String speed = move.speed == 8 ? "slow" : "normal";
-        return follow + ", " + speed + " speed, " + Math.round(move.zoom) + "× zoom.";
-    }
-
     private void jump(int step) {
-        started = SystemClock.uptimeMillis() - Timeline.startOf(move, step);
+        long from = 1;
+        if (inApp) {
+            for (int i = 0; i < step; i++) {
+                from += Math.round(actions.get(i).seconds() * 1000);
+            }
+        } else {
+            from = Timeline.startOf(move, step);
+        }
+        started = SystemClock.uptimeMillis() - from;
         pausedAt = -1;
-        pause.setText("Pause");
+        Icons.set(pause, R.drawable.ic_pause, "Pause");
         run();
     }
 
     private void togglePause() {
         if (pausedAt < 0) {
             pausedAt = SystemClock.uptimeMillis();
-            pause.setText("Play");
+            Icons.set(pause, R.drawable.ic_play, "Play");
         } else {
             started += SystemClock.uptimeMillis() - pausedAt;
             pausedAt = -1;
-            pause.setText("Pause");
+            Icons.set(pause, R.drawable.ic_pause, "Pause");
             run();
         }
     }
@@ -263,20 +313,53 @@ public final class MoveGuide {
             return;
         }
         long time = SystemClock.uptimeMillis() - started;
-        if (full) {
+        if (!full) {
+            // The reminder keeps to the step chosen; only its little picture plays.
+            small.show(move, (time % 7000) / 5000.0);
+        } else if (inApp) {
+            playControls(time);
+        } else {
             Timeline now = Timeline.at(move, time);
             picture.show(move, now.progress);
             map.show(move, now.progress);
-            for (int i = 0; i < lines.length; i++) {
-                type(lines[i], i, now);
+            for (int i = 0; i < lines.size(); i++) {
+                type(lines.get(i), i, now);
             }
-        } else {
-            // The reminder keeps to the step chosen; only its little picture plays.
-            small.show(move, (time % 7000) / 5000.0);
         }
         if (pausedAt < 0 || !full) {
             screen.postDelayed(frame, FRAME_MS);
         }
+    }
+
+    private void playControls(long millis) {
+        double total = 0;
+        for (Controls.Action action : actions) {
+            total += action.seconds();
+        }
+        double left = (millis / 1000.0) % total;
+        int at = 0;
+        while (at < actions.size() - 1 && left >= actions.get(at).seconds()) {
+            left -= actions.get(at).seconds();
+            at++;
+        }
+        controls.show(actions.get(at), Math.min(1, left / actions.get(at).seconds()));
+        if (at == shownAction) {
+            return;
+        }
+        shownAction = at;
+        caption.setText("Step " + (at + 1) + " of " + actions.size() + "\n" + actions.get(at).text);
+        for (int i = 0; i < lines.size(); i++) {
+            highlight(lines.get(i), (i + 1) + ".  " + actions.get(i).text, i == at, i <= at);
+        }
+        TextView current = lines.get(at);
+        current.post(() -> text.smoothScrollTo(0, Math.max(0, linesBox.getTop() + current.getTop() - dp(120))));
+    }
+
+    private void highlight(TextView line, CharSequence words, boolean current, boolean reached) {
+        line.setText(words);
+        line.setAlpha(reached ? 1f : 0.4f);
+        line.setBackgroundResource(current ? R.drawable.bg_card : 0);
+        line.setPadding(dp(12), dp(8), dp(12), dp(8));
     }
 
     /** Steps before the current one are whole, the current one types itself, later ones wait, dimmed. */
@@ -289,54 +372,32 @@ public final class MoveGuide {
             // Letters not yet typed keep their room, so nothing jumps.
             styled.setSpan(new ForegroundColorSpan(0x00000000), shown, words.length(), 0);
         }
-        line.setText(styled);
-        line.setAlpha(index <= now.step ? 1f : 0.4f);
-        line.setBackgroundResource(index == now.step ? R.drawable.bg_card : 0);
-        line.setPadding(dp(12), dp(8), dp(12), dp(8));
-    }
-
-    private void setUp() {
-        say("Setting up the camera…");
-        runner.setUp(move, this::say);
-    }
-
-    private void say(String words) {
-        android.widget.Toast.makeText(activity, words, android.widget.Toast.LENGTH_SHORT).show();
-    }
-
-    private void startOrStop() {
-        if (runner.running()) {
-            interrupt();
-        } else {
-            runner.start(move, this::showStart, () -> { });
-        }
-    }
-
-    private void showStart(String words) {
-        boolean running = runner.running();
-        start.setText(running ? "Stop · " + words : words);
-        start.setActivated(running);
+        highlight(line, styled, index == now.step, index <= now.step);
     }
 
     private void remind() {
         close();
-        smallTitle.setText(move.name + (move.monopod ? " · monopod required" : ""));
+        smallTitle.setText(move.name + (move.monopod ? " \u00b7 monopod required" : ""));
         reminder.setVisibility(View.VISIBLE);
-        start.setVisibility(move.moves() ? View.VISIBLE : View.GONE);
-        showStart("Start move");
         started = SystemClock.uptimeMillis();
         pausedAt = -1;
         remindStep(0);
         run();
     }
 
+    /** One instruction at a time, each with the button that goes with it. */
     private void remindStep(int step) {
         reminderStep = step % move.steps.length;
         smallCount.setText("Step " + (reminderStep + 1) + " of " + move.steps.length);
-        smallStep.setText(move.steps[reminderStep].text);
+        String app = reminderStep == 0 ? "set up as In the app shows, then tap the red button."
+                : reminderStep == 3 ? "tap the red button to stop."
+                : Controls.keyText(reminderStep == 1 ? move.first : move.second);
+        SpannableString words = new SpannableString(move.steps[reminderStep].text + "\nApp: " + app);
+        words.setSpan(new ForegroundColorSpan(ACCENT), move.steps[reminderStep].text.length() + 1, words.length(), 0);
+        smallStep.setText(words);
     }
 
-    private View framed(MoveView view) {
+    private View framed(View view) {
         view.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View v, android.graphics.Outline outline) {
                 outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(12));
@@ -359,6 +420,15 @@ public final class MoveGuide {
         view.setTextColor(colour);
         view.setLineSpacing(dp(2), 1);
         return view;
+    }
+
+    private Button button(String words, int icon, View.OnClickListener onClick) {
+        Button button = button(words, onClick);
+        Icons.set(button, icon);
+        if (words.isEmpty()) {
+            button.setContentDescription("Close");
+        }
+        return button;
     }
 
     private Button button(String words, View.OnClickListener onClick) {

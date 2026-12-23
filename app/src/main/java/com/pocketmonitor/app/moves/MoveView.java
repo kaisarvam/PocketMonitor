@@ -55,12 +55,17 @@ public final class MoveView extends View {
         Lens lens = new Lens(pose, width, height);
         float horizon = lens.horizon();
 
+        // Sky and ground reach past the edges, so a leaning picture has no empty corners.
+        canvas.save();
+        canvas.rotate((float) pose.roll, width / 2, height / 2);
+        float edge = Math.max(-2 * height, Math.min(3 * height, horizon));
         paint.setStyle(Paint.Style.FILL);
-        paint.setShader(new LinearGradient(0, 0, 0, Math.max(1, horizon), 0xFF27406B, 0xFF9CB7D8,
+        paint.setShader(new LinearGradient(0, 0, 0, Math.max(1, edge), 0xFF27406B, 0xFF9CB7D8,
                 Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, width, horizon, paint);
-        paint.setShader(new LinearGradient(0, horizon, 0, height + 1, 0xFF5A6B4C, 0xFF2C3626, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, horizon, width, height, paint);
+        canvas.drawRect(-width, -2 * height, 2 * width, edge, paint);
+        paint.setShader(new LinearGradient(0, edge, 0, Math.max(edge + 1, height), 0xFF5A6B4C, 0xFF2C3626,
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(-width, edge, 2 * width, 3 * height, paint);
         paint.setShader(null);
 
         // Drawn in short pieces, so each can fade with its distance and the horizon stays clean.
@@ -91,6 +96,19 @@ public final class MoveView extends View {
             } else {
                 block(canvas, lens, move.blocks[(int) thing[3]]);
             }
+        }
+        canvas.restore();
+        if (pose.blur > 0) {
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 26; i++) {
+                paint.setColor((int) (0x50 * pose.blur) << 24 | (i % 2 == 0 ? 0xFFFFFF : 0x203040));
+                canvas.drawRect(0, height * i / 26f, width, height * (i + 0.7f) / 26f, paint);
+            }
+        }
+        if (pose.cover > 0) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor((int) (255 * Math.min(1, pose.cover)) << 24 | 0x1A1210);
+            canvas.drawRect(0, 0, width, height, paint);
         }
         thirds(canvas, width, height);
     }
@@ -150,7 +168,22 @@ public final class MoveView extends View {
     }
 
     private void person(Canvas canvas, Lens lens, Move.Pose pose) {
-        float[] at = upright(lens, pose, pose.subjectX, pose.subjectZ, 0, 1.7);
+        // Seen from nearly straight above: shoulders with the head on top.
+        double away = Math.hypot(pose.subjectX - pose.camX, pose.subjectZ - pose.camZ);
+        if (pose.camY - 1.5 > away * 1.6) {
+            double[] head = lens.view(pose.subjectX, 1.6, pose.subjectZ);
+            if (head[2] >= Lens.NEAR) {
+                float[] at = lens.screen(head);
+                float size = (float) (0.24 * 0.7 * getWidth() * pose.zoom / head[2]);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(ACCENT);
+                canvas.drawOval(at[0] - size * 1.7f, at[1] - size, at[0] + size * 1.7f, at[1] + size, paint);
+                paint.setColor(0xFF4A3022);
+                canvas.drawCircle(at[0], at[1], size * 0.75f, paint);
+            }
+            return;
+        }
+        float[] at = upright(lens, pose, pose.subjectX, pose.subjectZ, 0, 1.7 * pose.size);
         if (at == null) {
             return;
         }
@@ -260,7 +293,11 @@ public final class MoveView extends View {
             double[] at = flat(move.pose(i / 20.0));
             minX = Math.min(minX, Math.min(at[0], at[2]));
             maxX = Math.max(maxX, Math.max(at[0], at[2]));
-            if (!move.sideMap) {
+            if (move.sideMap) {
+                // A crane goes well above the subject, and must stay on the map.
+                minY = Math.min(minY, at[1]);
+                maxY = Math.max(maxY, at[1]);
+            } else {
                 minY = Math.min(minY, Math.min(at[1], at[3]));
                 maxY = Math.max(maxY, Math.max(at[1], at[3]));
             }
@@ -274,8 +311,8 @@ public final class MoveView extends View {
         float right = 76 * density;
         float top = 40 * density;
         float bottom = 22 * density;
-        double scale = Math.min((getWidth() - left - right) / Math.max(1, maxX - minX),
-                (getHeight() - top - bottom) / Math.max(1, maxY - minY));
+        double scale = Math.min((getWidth() - left - right) / Math.max(move.sideMap ? 3 : 5, maxX - minX),
+                (getHeight() - top - bottom) / Math.max(move.sideMap ? 2 : 5, maxY - minY));
         double centreX = left + (getWidth() - left - right) / 2.0;
         double centreY = top + (getHeight() - top - bottom) / 2.0;
         double midX = (minX + maxX) / 2;

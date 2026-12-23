@@ -74,6 +74,7 @@ public class MainActivity extends Activity
     private LutSurfaceView surface;
     private LutPanel lutPanel;
     private com.pocketmonitor.app.moves.MoveGuide moves;
+    private OfflineGuides guides;
     private final SoftStick softStick = new SoftStick();
     private boolean steering;
     private long steered;
@@ -88,7 +89,8 @@ public class MainActivity extends Activity
     private TrackingOverlay overlay;
     private Gallery gallery;
     private TrackingPanel trackPanel;
-    private ModeStrip modes;
+    private ModeBar modes;
+    private PhotoStyles photoStyles;
     private GimbalBar panBar;
     private GimbalBar tiltBar;
     private GimbalBar rollBar;
@@ -172,9 +174,24 @@ public class MainActivity extends Activity
             // The pad sits where the tool rail is, so the rail steps aside while drawing.
             findViewById(R.id.rail).setVisibility(paths.isOpen() ? View.GONE : View.VISIBLE);
         });
+        int[][] symbols = {{R.id.savedFiles, R.drawable.ic_folder}, {R.id.offlineMoves, R.drawable.ic_moves},
+            {R.id.offlineGuides, R.drawable.ic_pro}, {R.id.disconnect, R.drawable.ic_exit},
+            {R.id.forget, R.drawable.ic_delete}, {R.id.drawPath, R.drawable.ic_path},
+            {R.id.specialMoves, R.drawable.ic_moves}, {R.id.lookFront, R.drawable.ic_center},
+            {R.id.lookBack, R.drawable.ic_turn}, {R.id.pathClear, R.drawable.ic_delete},
+            {R.id.galleryDelete, R.drawable.ic_delete}, {R.id.galleryExport, R.drawable.ic_share},
+            {R.id.galleryClear, R.drawable.ic_delete}, {R.id.gallerySelect, R.drawable.ic_select},
+            {R.id.selectionFavorite, R.drawable.ic_star}, {R.id.selectionDelete, R.drawable.ic_delete}};
+        for (int[] symbol : symbols) {
+            Icons.set((TextView) findViewById(symbol[0]), symbol[1]);
+        }
         View gallerySheet = findViewById(R.id.gallery);
-        moves = new com.pocketmonitor.app.moves.MoveGuide(this, (android.view.ViewGroup) findViewById(R.id.live),
-                gallerySheet, moveCamera());
+        android.view.ViewGroup window = (android.view.ViewGroup) gallerySheet.getParent();
+        moves = new com.pocketmonitor.app.moves.MoveGuide(this, window, gallerySheet,
+                (FrameLayout) findViewById(R.id.live));
+        guides = new OfflineGuides(this, window, gallerySheet);
+        findViewById(R.id.offlineMoves).setOnClickListener(v -> moves.open());
+        findViewById(R.id.offlineGuides).setOnClickListener(v -> guides.open());
         findViewById(R.id.lookFront).setOnClickListener(v -> centerGimbal(false));
         findViewById(R.id.lookBack).setOnClickListener(v -> centerGimbal(true));
         findViewById(R.id.leave).setOnClickListener(v -> {
@@ -193,11 +210,15 @@ public class MainActivity extends Activity
                 datalink.send(command);
             }
         });
-        zoom.onTouched(() -> moves.interrupt());
+        zoom.onTouched(() -> {
+            if (superRes != null) {
+                superRes.takeOver();
+            }
+        });
         this.<Joystick>findViewById(R.id.joystick).setListener((x, y) -> {
             if (x != 0 || y != 0) {
+                superRes.takeOver(); // a hand on the stick ends the automatic shots
                 paths.interrupt();
-                moves.interrupt();
             }
             softStick.push(x, y);
             if (!steering) {
@@ -210,7 +231,7 @@ public class MainActivity extends Activity
         zoomStick.setVertical();
         zoomStick.setListener((x, y) -> {
             if (y != 0) {
-                moves.interrupt();
+                superRes.takeOver();
             }
             zoom.stick(y);
         });
@@ -260,16 +281,73 @@ public class MainActivity extends Activity
                 readLiveView(pixels);
             }
         });
+        superRes = new SuperCapture(this, new SuperCapture.Host() {
+            @Override public void send(DumlFrame frame) {
+                if (datalink != null) {
+                    datalink.send(frame);
+                }
+            }
+
+            @Override public CameraStatus status() {
+                return reported;
+            }
+
+            @Override public Network network() {
+                return datalink != null ? cameraNetwork : null;
+            }
+
+            @Override public void browsing(boolean on) {
+                if (datalink != null) {
+                    datalink.setBrowsing(on);
+                }
+            }
+
+            @Override public void show(String text, boolean cancellable) {
+                showHdr(text, cancellable);
+            }
+
+            @Override public void zoom(double factor) {
+                zoom.set(factor);
+            }
+
+            @Override public void meter(java.util.function.Consumer<int[]> bins) {
+                if (bins != null) {
+                    surface.setHistogram(bins);
+                    return;
+                }
+                applyAids(); // back to the operator's own histogram, if it is on
+            }
+        });
+        superFrame = new SuperFrame(this);
+        controls.onChanged(this::showSuperFrame);
+        superFrame.onStart(this::shoot);
+        superFrame.onExit(() -> {
+            SuperCapture.setOn(this, false);
+            if (reported != null) {
+                controls.update(reported);
+            }
+            showSuperFrame();
+        });
+        // Just above the picture's other overlays and below every control.
+        android.widget.FrameLayout liveView = findViewById(R.id.live);
+        liveView.addView(superFrame, liveView.indexOfChild(findViewById(R.id.monitor)) + 1,
+                new FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER));
+        // Its buttons sit under the top row, where the progress of the shots shows afterwards.
+        FrameLayout.LayoutParams under = new FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+        under.topMargin = (int) (110 * getResources().getDisplayMetrics().density);
+        liveView.addView(superFrame.bar, under);
+        photoStyles = new PhotoStyles(this, liveView, style -> controls.choosePhotoStyle(style));
         // The files kept on this device need no camera.
         findViewById(R.id.savedFiles).setOnClickListener(v -> gallery.openSaved());
         findViewById(R.id.openGallery).setOnClickListener(v -> {
-            if (datalink != null && !recording && !hdr.busy()) {
+            if (datalink != null && !recording && !hdr.busy() && !superRes.busy()) {
                 CameraControls.dismissPanel();
                 gallery.open();
             }
         });
-        modes = new ModeStrip(this, findViewById(R.id.modes), mode -> {
-            if (datalink != null && !recording) {
+        modes = new ModeBar(this, findViewById(R.id.modes), mode -> {
+            if (datalink != null && !recording && !superRes.busy()) {
                 datalink.send(CameraSettings.shootingMode(mode));
             }
         });
@@ -312,8 +390,9 @@ public class MainActivity extends Activity
         surface.getHolder().addCallback(this);
         CameraControls.panelWatcher = open -> {
             int shown = open ? View.INVISIBLE : View.VISIBLE;
-            for (int id : new int[] {R.id.modes, R.id.record, R.id.joystick, R.id.floatRow}) {
-                findViewById(id).setVisibility(shown);
+            for (int id : new int[] {R.id.modes, R.id.zoomBox, R.id.record, R.id.joystick, R.id.floatRow}) {
+                // Clean view has put the mode row away; closing a panel must not bring it back.
+                findViewById(id).setVisibility(!open && clean && id == R.id.modes ? View.GONE : shown);
             }
             // The gallery's own buttons are faded rather than hidden, because the gallery decides when they exist.
             for (int id : new int[] {R.id.galleryActions, R.id.galleryPager}) {
@@ -327,7 +406,7 @@ public class MainActivity extends Activity
                     showInfo();
                 });
         lutPanel.apply();
-        Button aids = controls.addChip("Monitor", R.drawable.ic_tune, v -> AssistPanel.show(this, this::applyAids));
+        Button aids = controls.addChip("Monitor", R.drawable.ic_monitor, v -> AssistPanel.show(this, this::applyAids));
         aids.setActivated(AssistPanel.anyAid(this));
         monitorChip = aids;
         applyAids();
@@ -402,6 +481,7 @@ public class MainActivity extends Activity
         // Invisible, not gone: the column holds the row's height, so Center front and back stay put.
         findViewById(R.id.pathColumn).setVisibility(on ? View.INVISIBLE : View.VISIBLE);
         findViewById(R.id.cleanBar).setVisibility(on ? View.VISIBLE : View.GONE);
+        showPhotoStyles();
     }
 
     @android.annotation.SuppressLint("GestureBackNavigation") // Android 13+ uses the callback in onCreate
@@ -412,6 +492,8 @@ public class MainActivity extends Activity
     private void handleBack() {
         if (moves != null && moves.isOpen()) {
             moves.close();
+        } else if (guides != null && guides.isOpen()) {
+            guides.close();
         } else if (trackPanel != null && trackPanel.isOpen()) {
             trackPanel.hide();
         } else if (paths != null && paths.isOpen()) {
@@ -449,10 +531,12 @@ public class MainActivity extends Activity
             paths.halt();
         }
         if (moves != null) {
-            moves.interrupt();
         }
         if (hdr != null) {
             hdr.cancel();
+        }
+        if (superRes != null) {
+            superRes.cancel();
         }
         ble.stopScan();
     }
@@ -565,10 +649,14 @@ public class MainActivity extends Activity
         if (hdr != null) {
             hdr.reset();
         }
+        if (superRes != null) {
+            superRes.reset();
+        }
         closeDatalink();
         wifi.leave();
         recording = false;
         reported = null;
+        wasStill = false;
         info.setText("");
         showLive(false);
         controls.update(new CameraStatus());
@@ -697,8 +785,8 @@ public class MainActivity extends Activity
             name = name.replaceFirst(" \\(model 0x.*\\)$", ""); // saved by 0.1
         }
         findViewById(R.id.forget).setVisibility(lastCamera() == null ? View.GONE : View.VISIBLE);
-        ((Button) findViewById(R.id.scan)).setText(name == null ? getString(R.string.scan)
-                : "Connect to " + name);
+        Icons.set((Button) findViewById(R.id.scan), R.drawable.ic_bluetooth,
+                name == null ? getString(R.string.scan) : "Connect to " + name);
     }
 
     /**
@@ -738,6 +826,10 @@ public class MainActivity extends Activity
         moves.close();
         moves.closeReminder();
         recording = false;
+        if (superRes.busy()) {
+            superRes.reset();
+            showHdr(null, false);
+        }
         closeDatalink();
         overlay.reset();
         handler.removeCallbacks(reconnect);
@@ -768,7 +860,9 @@ public class MainActivity extends Activity
     }
 
     @Override public void onMedia(DumlFrame frame) {
-        if (hdr.listing()) {
+        if (superRes.listing()) {
+            superRes.onFrame(frame);
+        } else if (hdr.listing()) {
             hdr.onFrame(frame);
         } else {
             gallery.onFrame(frame);
@@ -819,48 +913,6 @@ public class MainActivity extends Activity
         }
     }
 
-    /** The camera as the special moves drive it. */
-    private com.pocketmonitor.app.moves.MoveGuide.Camera moveCamera() {
-        return new com.pocketmonitor.app.moves.MoveGuide.Camera() {
-            @Override public void setUp(int follow, int speed, double factor) {
-                if (paths != null) {
-                    paths.halt();
-                }
-                controls.setGimbal(follow, speed);
-                zoom.set(factor);
-            }
-
-            @Override public void point(float pan, float tilt, int tenths) {
-                if (datalink != null) {
-                    datalink.send(CameraSettings.gimbalAngle(pan, tilt, tenths));
-                }
-            }
-
-            @Override public void zoomTo(double factor) {
-                zoom.set(factor);
-            }
-
-            @Override public void halt() {
-                if (datalink != null) {
-                    datalink.send(CameraSettings.gimbalStop());
-                }
-            }
-
-            @Override public float pan() {
-                return reported == null ? Float.NaN : reported.pan;
-            }
-
-            @Override public float tilt() {
-                return reported == null ? Float.NaN : reported.tilt;
-            }
-
-            @Override public double zoom() {
-                return reported == null || reported.zoomLens <= 0 ? Double.NaN
-                        : CameraSettings.zoomFactor(reported.zoomLens);
-            }
-        };
-    }
-
     private void send(int action) {
         if (datalink != null) {
             for (DumlFrame frame : CameraSettings.gimbalAction(action)) {
@@ -871,12 +923,12 @@ public class MainActivity extends Activity
 
     /** Resets the gimbal to its centre pose, facing away from you (front) or back at you (selfie). */
     private void centerGimbal(boolean back) {
+        superRes.takeOver();
         if (datalink == null || centering) {
             return;
         }
         centering = true;
         paths.halt();
-        moves.interrupt();
         Button front = findViewById(R.id.lookFront);
         Button rear = findViewById(R.id.lookBack);
         Button pressed = back ? rear : front;
@@ -894,8 +946,8 @@ public class MainActivity extends Activity
                 rear.setEnabled(true);
                 front.setAlpha(1f);
                 rear.setAlpha(1f);
-                front.setText("Center front");
-                rear.setText("Center back");
+                Icons.set(front, R.drawable.ic_center, "Center front");
+                Icons.set(rear, R.drawable.ic_turn, "Center back");
             };
             if (!flip) {
                 finish.run();
@@ -928,6 +980,27 @@ public class MainActivity extends Activity
         }, 800); // give the gimbal time to start moving
     }
 
+    private boolean wasStill;
+    private boolean photoNeedsMetering;
+
+    /** On entering Photo mode the camera meters for itself, unless Manual was picked in the app. */
+    private void meterPhotos(CameraStatus camera) {
+        boolean still = CameraSettings.isStillPhoto(camera.shootingMode);
+        if (still && !wasStill) {
+            photoNeedsMetering = true;
+        }
+        wasStill = still;
+        if (!still || !photoNeedsMetering || camera.exposureMode < 0 || camera.photoSize < 0 || superRes.busy()) {
+            return;
+        }
+        photoNeedsMetering = false;
+        boolean ours = HdrCapture.active(this, camera.photoSize) > 0 || SuperCapture.active(this, camera.photoSize);
+        if (camera.exposureMode == CameraSettings.MANUAL && (ours || !CameraControls.manualChosen(this))
+                && datalink != null) {
+            datalink.send(CameraSettings.exposureMode(CameraSettings.AUTO));
+        }
+    }
+
     @Override public void onStatus(CameraStatus camera) {
         if (lutPanel != null) {
             lutPanel.colorMode(camera.colorMode);
@@ -937,6 +1010,7 @@ public class MainActivity extends Activity
         }
         recording = camera.recording;
         controls.update(camera);
+        meterPhotos(camera);
         zoom.update(camera.zoomLens);
         lastYaw = camera.yawRaw;
         if (!Float.isNaN(camera.pan)) {
@@ -957,6 +1031,7 @@ public class MainActivity extends Activity
         record.setContentDescription(CameraSettings.isPhoto(shootingMode) ? "Take photo"
                 : recording ? "Stop recording" : "Record");
         reported = camera;
+        showSuperFrame();
         showInfo();
     }
 
@@ -990,7 +1065,11 @@ public class MainActivity extends Activity
 
     /** The shutter in the photo modes; while the camera is counting down, a tap cancels. */
     private void shoot() {
-        if (hdr.busy()) {
+        if (hdr.busy() || superRes.busy()) {
+            return;
+        }
+        if (reported != null && SuperCapture.active(this, reported.photoSize) && CameraSettings.isStillPhoto(shootingMode) && reported.photoCountdown == 0) {
+            warnTripod();
             return;
         }
         int bracket = reported == null ? 0 : HdrCapture.active(this, reported.photoSize);
@@ -1008,6 +1087,100 @@ public class MainActivity extends Activity
 
     private HdrCapture hdr;
     private android.widget.LinearLayout hdrBar;
+    private SuperCapture superRes;
+    private SuperFrame superFrame;
+
+    /** The marked area and its buttons, while super resolution is chosen and nothing else is going on. */
+    private void showSuperFrame() {
+        CameraStatus camera = reported;
+        boolean on = camera != null && CameraSettings.isStillPhoto(camera.shootingMode) && !superRes.busy()
+                && SuperCapture.active(this, camera.photoSize);
+        overlay.quiet(camera != null && SuperCapture.active(this, camera.photoSize)
+                && CameraSettings.isStillPhoto(camera.shootingMode));
+        superFrame.show(on, camera == null ? Double.NaN : camera.pan, camera == null ? Double.NaN : camera.tilt,
+                camera == null || camera.zoomLens <= 0 ? 1 : CameraSettings.zoomFactor(camera.zoomLens),
+                camera != null && camera.photoRatio == CameraSettings.RATIO_1_1);
+        showHdrStart();
+        showPhotoStyles();
+    }
+
+    private void showPhotoStyles() {
+        CameraStatus camera = reported;
+        boolean on = camera != null && !clean && !camera.recording && camera.photoCountdown <= 0
+                && CameraSettings.isStillPhoto(camera.shootingMode) && camera.photoSize >= 0
+                && !hdr.busy() && !superRes.busy();
+        photoStyles.show(on, on ? controls.photoStyle() : -1, on && controls.offersSuperPhoto());
+    }
+
+    private android.widget.LinearLayout hdrStart;
+
+    /** Manual HDR's own Start button, where the progress of its shots shows afterwards. */
+    private void showHdrStart() {
+        CameraStatus camera = reported;
+        boolean on = camera != null && CameraSettings.isStillPhoto(camera.shootingMode) && !hdr.busy()
+                && !superRes.busy() && HdrCapture.active(this, camera.photoSize) > 0
+                && !SuperCapture.active(this, camera.photoSize)
+                && (hdrBar == null || hdrBar.getVisibility() != View.VISIBLE);
+        if (hdrStart == null) {
+            if (!on) {
+                return;
+            }
+            float density = getResources().getDisplayMetrics().density;
+            hdrStart = new android.widget.LinearLayout(this);
+            hdrStart.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            hdrStart.setBackgroundResource(R.drawable.bg_sheet);
+            hdrStart.setPadding((int) (16 * density), (int) (6 * density), (int) (8 * density), (int) (6 * density));
+            android.widget.TextView label = new android.widget.TextView(this);
+            label.setTextColor(0xFFFFFFFF);
+            label.setTextSize(15);
+            label.setText("Keep the camera still");
+            hdrStart.addView(label);
+            android.widget.Button go = new android.widget.Button(this, null, 0, R.style.Primary);
+            Icons.set(go, R.drawable.ic_play, "Start");
+            go.setOnClickListener(v -> shoot());
+            android.widget.LinearLayout.LayoutParams place =
+                    new android.widget.LinearLayout.LayoutParams(-2, (int) (44 * density));
+            place.setMarginStart((int) (12 * density));
+            hdrStart.addView(go, place);
+            FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2,
+                    android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+            top.topMargin = (int) (110 * density);
+            ((FrameLayout) findViewById(R.id.live)).addView(hdrStart, top);
+        }
+        hdrStart.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    /** Asks for the tripod before the gimbal starts moving. */
+    private void warnTripod() {
+        com.pocketmonitor.app.video.SuperPlan plan;
+        String why;
+        try {
+            plan = superFrame.plan();
+            why = plan == null ? "Wait for the camera to report where it is pointing."
+                    : superRes.blocked(plan);
+        } catch (com.pocketmonitor.app.video.SuperPlan.Refused e) {
+            plan = null;
+            why = e.getMessage();
+        }
+        if (why != null) {
+            android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        com.pocketmonitor.app.video.SuperPlan chosen = plan;
+        int minutes = Math.max(1, Math.round(chosen.shots() * 4 / 60f));
+        CameraControls.present(new android.app.AlertDialog.Builder(this)
+                .setTitle("Tripod required")
+                .setMessage("Put the camera on a tripod and keep the scene still. Do not touch the camera until all "
+                        + chosen.shots() + " photos are taken, in about " + minutes
+                        + (minutes == 1 ? " minute" : " minutes") + ": the gimbal will move by itself.")
+                .setPositiveButton("Start", (dialog, which) -> {
+                    paths.halt();
+                    softStick.stop();
+                    superRes.start(chosen);
+                    showSuperFrame();
+                })
+                .setNegativeButton("Cancel", null));
+    }
 
     /** HDR progress, below the top bar, with a way to stop it. */
     /** A small copy of the live picture, for measuring the light. */
@@ -1037,6 +1210,7 @@ public class MainActivity extends Activity
             if (hdrBar != null) {
                 hdrBar.setVisibility(View.GONE);
             }
+            showHdrStart();
             return;
         }
         if (hdrBar == null) {
@@ -1052,21 +1226,25 @@ public class MainActivity extends Activity
             label.setGravity(android.view.Gravity.CENTER_VERTICAL);
             hdrBar.addView(label);
             android.widget.Button cancel = new android.widget.Button(this, null, 0, R.style.Chip);
-            cancel.setText("Cancel");
-            cancel.setOnClickListener(v -> hdr.cancel());
+            Icons.set(cancel, R.drawable.ic_close, "Cancel");
+            cancel.setOnClickListener(v -> {
+                hdr.cancel();
+                superRes.cancel();
+            });
             android.widget.LinearLayout.LayoutParams place =
                     new android.widget.LinearLayout.LayoutParams(-2, (int) (40 * density));
             place.setMarginStart((int) (12 * density));
             hdrBar.addView(cancel, place);
             android.widget.FrameLayout.LayoutParams top = new android.widget.FrameLayout.LayoutParams(-2, -2,
                     android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
-            top.topMargin = (int) (72 * density);
+            top.topMargin = (int) (110 * density);
             ((android.widget.FrameLayout) findViewById(R.id.live)).addView(hdrBar, top);
         }
         ((android.widget.TextView) hdrBar.getChildAt(0)).setText(text);
         hdrBar.getChildAt(1).setVisibility(cancellable ? View.VISIBLE : View.GONE);
         hdrBar.setVisibility(View.VISIBLE);
         hdrBar.bringToFront();
+        showHdrStart();
     }
 
     /** The camera's last report, kept so the status line can be redrawn when the LUT changes. */
@@ -1103,12 +1281,22 @@ public class MainActivity extends Activity
             line.append("HDR   ");
         }
         if (camera.battery >= 0) {
-            line.append("🔋 ").append(camera.battery).append("%   ");
+            line.append("\uFFFC ").append(camera.battery).append(camera.charging ? "% ⚡ Charging   " : "%   ");
         }
         if (camera.storageFreeMb >= 0) {
             line.append(String.format(Locale.ROOT, "SD %.0f GB free", camera.storageFreeMb / 1024f));
         }
         android.text.SpannableString text = new android.text.SpannableString(line);
+        int cell = line.indexOf("\uFFFC");
+        if (cell >= 0) {
+            android.graphics.drawable.Drawable symbol = getDrawable(R.drawable.ic_battery);
+            int size = (int) (info.getTextSize() * 1.1f);
+            symbol.setBounds(0, 0, size, size);
+            symbol.setTint(camera.battery <= 15 && !camera.charging ? getColor(R.color.danger)
+                    : camera.charging ? 0xFF4CD964 : getColor(R.color.text));
+            text.setSpan(new android.text.style.ImageSpan(symbol, android.text.style.ImageSpan.ALIGN_BASELINE),
+                    cell, cell + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         if (lut != null) {
             int start = line.indexOf("LUT " + lut);
             text.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFC83D), start, start + 4 + lut.length(),
@@ -1190,6 +1378,7 @@ public class MainActivity extends Activity
         params.width = Math.round(videoWidth * scale);
         params.height = Math.round(videoHeight * scale);
         surface.setLayoutParams(params);
+        superFrame.setLayoutParams(new FrameLayout.LayoutParams(params.width, params.height, params.gravity));
         overlay.setLayoutParams(new FrameLayout.LayoutParams(
                 params.width, params.height, params.gravity));
         monitor.setLayoutParams(new FrameLayout.LayoutParams(

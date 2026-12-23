@@ -136,93 +136,122 @@ public final class LutExporter {
         File out = new File(context.getCacheDir(), "lut_out.jpg");
         out.delete();
         temporary = out;
-        worker.execute(() -> {
-            Bitmap bitmap = null;
-            try {
-                BitmapFactory.Options bounds = new BitmapFactory.Options();
-                bounds.inJustDecodeBounds = true;
-                Dng raw = source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".dng") ? Dng.read(source) : null;
-                if (raw == null) {
-                    BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
-                }
-                if (raw == null && bounds.outWidth <= 0) {
-                    throw new IOException("This photo could not be read.");
-                }
-                int sample = 1;
-                while ((long) (bounds.outWidth / sample) * (bounds.outHeight / sample) > 36_000_000L) {
-                    sample *= 2;
-                }
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inSampleSize = sample;
-                options.inMutable = true;
-                bitmap = raw != null ? raw.bitmap(source, raw.step(36_000_000L))
-                        : BitmapFactory.decodeFile(source.getAbsolutePath(), options);
-                if (bitmap == null) {
-                    throw new IOException("This photo could not be decoded.");
-                }
-                if (!fix.strokes.isEmpty()) {
-                    Brush.paint(bitmap, fix.strokes);
-                }
-                Bitmap shaped = fix.reshape(bitmap);
-                if (shaped != bitmap) {
-                    bitmap.recycle();
-                    bitmap = shaped.isMutable() ? shaped : shaped.copy(Bitmap.Config.ARGB_8888, true);
-                }
-                int width = bitmap.getWidth();
-                int height = bitmap.getHeight();
-                int[] row = new int[width];
-                float[] rgb = new float[3];
-                for (int y = 0; lut != null && y < height; y++) {
-                    if (cancelled) {
-                        return;
-                    }
-                    bitmap.getPixels(row, 0, width, 0, y, width, 1);
-                    for (int x = 0; x < width; x++) {
-                        int p = row[x];
-                        rgb[0] = ((p >> 16) & 255) / 255f;
-                        rgb[1] = ((p >> 8) & 255) / 255f;
-                        rgb[2] = (p & 255) / 255f;
-                        lut.apply(rgb);
-                        row[x] = (p & 0xFF000000)
-                                | Math.round(rgb[0] * 255f) << 16
-                                | Math.round(rgb[1] * 255f) << 8
-                                | Math.round(rgb[2] * 255f);
-                    }
-                    bitmap.setPixels(row, 0, width, 0, y, width, 1);
-                    if (y % 64 == 0) {
-                        int percent = y * 100 / height;
-                        main.post(() -> callback.progress(percent));
-                    }
-                }
-                fix.retouch(bitmap);
-                try (OutputStream stream = new FileOutputStream(out)) {
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream);
-                }
-                // Keep the photo upright: the pixels were not rotated, so carry the orientation over.
-                try {
-                    int orientation = new ExifInterface(source.getAbsolutePath())
-                            .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-                    ExifInterface copy = new ExifInterface(out.getAbsolutePath());
-                    copy.setAttribute(ExifInterface.TAG_ORIENTATION, Integer.toString(orientation));
-                    copy.saveAttributes();
-                } catch (IOException ignored) {
-                    // the photo is still saved, just without the rotation flag
-                }
+        worker.execute(() -> render(source, lut, fix, out, outName, 1, callback));
+    }
+
+    /** @param reduce 1 for every pixel of the photo; doubled each time the device runs out of memory */
+    private void render(File source, CubeLut lut, PhotoFix fix, File out, String outName, int reduce,
+            Callback callback) {
+        Bitmap bitmap = null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            Dng raw = source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".dng") ? Dng.read(source) : null;
+            if (raw == null) {
+                BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
+            }
+            if (raw == null && bounds.outWidth <= 0) {
+                throw new IOException("This photo could not be read.");
+            }
+            int sample = reduce;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            options.inMutable = true;
+            bitmap = raw != null ? raw.bitmap(source, reduce)
+                    : BitmapFactory.decodeFile(source.getAbsolutePath(), options);
+            if (bitmap == null) {
+                throw new IOException("This photo could not be decoded.");
+            }
+            if (!fix.strokes.isEmpty()) {
+                Brush.paint(bitmap, fix.strokes);
+            }
+            Bitmap shaped = fix.reshape(bitmap);
+            if (shaped != bitmap) {
                 bitmap.recycle();
-                bitmap = null;
-                publish(out, outName, false, callback);
-            } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                Log.w(TAG, "photo export failed", e);
-                clean();
-                if (!cancelled) {
-                    main.post(() -> callback.failed(e.getMessage() == null ? e.toString() : e.getMessage()));
+                bitmap = shaped.isMutable() ? shaped : shaped.copy(Bitmap.Config.ARGB_8888, true);
+            }
+            int width = bitmap.getWidth();
+            int height = bitmap.getHeight();
+            int[] row = new int[width];
+            float[] rgb = new float[3];
+            for (int y = 0; lut != null && y < height; y++) {
+                if (cancelled) {
+                    return;
                 }
-            } finally {
-                if (bitmap != null) {
-                    bitmap.recycle();
+                bitmap.getPixels(row, 0, width, 0, y, width, 1);
+                for (int x = 0; x < width; x++) {
+                    int p = row[x];
+                    rgb[0] = ((p >> 16) & 255) / 255f;
+                    rgb[1] = ((p >> 8) & 255) / 255f;
+                    rgb[2] = (p & 255) / 255f;
+                    lut.apply(rgb);
+                    row[x] = (p & 0xFF000000)
+                            | Math.round(rgb[0] * 255f) << 16
+                            | Math.round(rgb[1] * 255f) << 8
+                            | Math.round(rgb[2] * 255f);
+                }
+                bitmap.setPixels(row, 0, width, 0, y, width, 1);
+                if (y % 64 == 0) {
+                    int percent = y * 100 / height;
+                    main.post(() -> callback.progress(percent));
                 }
             }
-        });
+            fix.retouch(bitmap);
+            try (OutputStream stream = new FileOutputStream(out)) {
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream);
+            }
+            // Keep the photo upright: the pixels were not rotated, so carry the orientation over.
+            try {
+                int orientation = new ExifInterface(source.getAbsolutePath())
+                        .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                ExifInterface copy = new ExifInterface(out.getAbsolutePath());
+                copy.setAttribute(ExifInterface.TAG_ORIENTATION, Integer.toString(orientation));
+                copy.saveAttributes();
+            } catch (IOException ignored) {
+                // the photo is still saved, just without the rotation flag
+            }
+            bitmap.recycle();
+            bitmap = null;
+            publish(out, outName, false, reduce == 1 ? callback : noted(callback,
+                    " at " + width + "×" + height + ": the full size did not fit in memory"));
+        } catch (OutOfMemoryError e) {
+            if (bitmap != null) {
+                bitmap.recycle();
+                bitmap = null;
+            }
+            if (reduce < 4) {
+                render(source, lut, fix, out, outName, reduce * 2, callback);
+            } else {
+                clean();
+                main.post(() -> callback.failed("There is not enough memory for this photo."));
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "photo export failed", e);
+            clean();
+            if (!cancelled) {
+                main.post(() -> callback.failed(e.getMessage() == null ? e.toString() : e.getMessage()));
+            }
+        } finally {
+            if (bitmap != null) {
+                bitmap.recycle();
+            }
+        }
+    }
+
+    private static Callback noted(Callback to, String note) {
+        return new Callback() {
+            @Override public void progress(int percent) {
+                to.progress(percent);
+            }
+
+            @Override public void done(String where) {
+                to.done(where + note);
+            }
+
+            @Override public void failed(String reason) {
+                to.failed(reason);
+            }
+        };
     }
 
     /** Copies the finished file into the phone's gallery folders on a worker, then reports. */

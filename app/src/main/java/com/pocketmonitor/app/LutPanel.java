@@ -1,7 +1,6 @@
 package com.pocketmonitor.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
@@ -133,6 +132,10 @@ final class LutPanel {
         Switch power = new Switch(activity);
         power.setChecked(store.on());
         head.addView(power);
+        float density = activity.getResources().getDisplayMetrics().density;
+        LinearLayout.LayoutParams corner = new LinearLayout.LayoutParams((int) (44 * density), (int) (44 * density));
+        corner.setMarginStart((int) (8 * density));
+        head.addView(CameraControls.closeButton(activity), corner);
         box.addView(head);
         TextView note = text("Only changes what you see here. The camera records as usual.", 12, false);
         note.setAlpha(0.7f);
@@ -167,7 +170,7 @@ final class LutPanel {
 
         Button compare = new Button(activity);
         compare.setAllCaps(false);
-        compare.setText("Hold to compare");
+        Icons.set(compare, R.drawable.ic_compare, "Hold to compare");
         compare.setBackgroundResource(R.drawable.bg_chip);
         compare.setTextColor(0xFFFFFFFF);
         compare.setStateListAnimator(null);
@@ -201,9 +204,7 @@ final class LutPanel {
 
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(box);
-        CameraControls.present(new AlertDialog.Builder(activity)
-                .setView(scroll)
-                .setNegativeButton("Close", null));
+        CameraControls.sheet(activity, scroll, null);
     }
 
     private void fill(LinearLayout list, Runnable refresh) {

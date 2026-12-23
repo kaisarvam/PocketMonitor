@@ -73,6 +73,11 @@ public final class Brush {
 
     /** Paints every stroke onto a mutable bitmap of the unturned picture. */
     public static void paint(Bitmap picture, List<Stroke> strokes) {
+        paint(picture, strokes, picture.getWidth());
+    }
+
+    /** @param wholeWidth the width of the whole picture, when this is only a part of it */
+    public static void paint(Bitmap picture, List<Stroke> strokes, int wholeWidth) {
         for (int i = 0; i < strokes.size(); i++) {
             Stroke s = strokes.get(i);
             if (s.effect == HEAL && !s.erase) {
@@ -92,7 +97,7 @@ public final class Brush {
                 used |= !s.erase && s.effect == effect;
             }
             if (used) {
-                apply(picture, effect, mask(picture.getWidth(), picture.getHeight(), effect, strokes));
+                apply(picture, effect, mask(picture.getWidth(), picture.getHeight(), effect, strokes), wholeWidth);
             }
         }
     }
@@ -297,7 +302,7 @@ public final class Brush {
         return mask;
     }
 
-    private static void apply(Bitmap picture, int effect, Bitmap mask) {
+    private static void apply(Bitmap picture, int effect, Bitmap mask, int wholeWidth) {
         int w = picture.getWidth();
         int h = picture.getHeight();
         int[] pixels = new int[w * h];
@@ -305,11 +310,11 @@ public final class Brush {
         String name = NAMES[effect];
         int radius = 0;
         if (name.equals("Sharpen") || name.equals("Eye detail")) {
-            radius = Math.max(1, w / 1200);
+            radius = Math.max(1, wholeWidth / 1200);
         } else if (name.equals("Smooth skin")) {
-            radius = Math.max(2, w / 250);
+            radius = Math.max(2, wholeWidth / 250);
         } else if (name.equals("Blur") || name.equals("Blur background")) {
-            radius = Math.max(3, w / 120);
+            radius = Math.max(3, wholeWidth / 120);
         }
         int[] soft = radius == 0 ? null : blur(pixels, w, h, radius);
         java.nio.ByteBuffer alpha = java.nio.ByteBuffer.allocate(mask.getRowBytes() * h);

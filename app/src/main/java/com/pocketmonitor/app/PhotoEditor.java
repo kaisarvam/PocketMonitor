@@ -54,6 +54,10 @@ final class PhotoEditor {
 
     private static final String[] TOOLS = {"Tune", "White balance", "Curves", "Crop", "Rotate", "Perspective",
             "Detail", "Vignette", "Heal", "Brush", "Portrait", "Looks", "Colour lab", "More"};
+    private static final int[] TOOL_ICONS = {R.drawable.ic_tune, R.drawable.ic_wb, R.drawable.ic_curves,
+        R.drawable.ic_crop, R.drawable.ic_rotate, R.drawable.ic_perspective, R.drawable.ic_triangle,
+        R.drawable.ic_vignette, R.drawable.ic_heal, R.drawable.ic_brush, R.drawable.ic_person,
+        R.drawable.ic_lut, R.drawable.ic_color, R.drawable.ic_more};
     private static final int CURVES = 2;
     private static final int CROP = 3;
     private static final int ROTATE = 4;
@@ -120,12 +124,16 @@ final class PhotoEditor {
 
         LinearLayout top = new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(chip("✕  Discard", () -> {
+        Button discard = chip("Discard", () -> {
             host.restore(opened);
             close();
-        }));
-        undo = chip("↶  Undo", this::undo);
-        redo = chip("↷  Redo", this::redo);
+        });
+        Icons.set(discard, R.drawable.ic_close);
+        top.addView(discard);
+        undo = chip("Undo", this::undo);
+        redo = chip("Redo", this::redo);
+        Icons.set(undo, R.drawable.ic_undo);
+        Icons.set(redo, R.drawable.ic_redo);
         top.addView(undo);
         top.addView(redo);
         top.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
@@ -139,9 +147,16 @@ final class PhotoEditor {
             }
             return true;
         });
+        Icons.set(compare, R.drawable.ic_compare);
         top.addView(compare);
-        top.addView(chip("Save copy", host::saveCopy));
-        top.addView(chip("✓  Done", this::close));
+        Button copy = chip("Save copy", host::saveCopy);
+        Icons.set(copy, R.drawable.ic_save);
+        top.addView(copy);
+        Button finish = chip("Done", this::close);
+        finish.setBackgroundResource(R.drawable.bg_primary);
+        finish.setTextColor(context.getColor(R.color.on_accent));
+        Icons.set(finish, R.drawable.ic_check);
+        top.addView(finish);
         panel.addView(top);
 
         settings = new LinearLayout(context);
@@ -221,6 +236,14 @@ final class PhotoEditor {
         for (int i = 0; i < TOOLS.length; i++) {
             int which = i;
             Button button = chip(TOOLS[i], null);
+            button.setBackgroundResource(R.drawable.bg_segment); // tabs, unlike the choices above them
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(0, TOOL_ICONS[i], 0, 0);
+            button.setCompoundDrawableTintList(button.getTextColors());
+            button.setCompoundDrawablePadding(dp(2));
+            button.setMinWidth(dp(56));
+            button.setMinimumWidth(dp(56));
+            button.setPadding(dp(9), dp(6), dp(9), dp(4));
+            button.getLayoutParams().height = dp(56);
             button.setActivated(i == tool);
             button.setOnClickListener(v -> {
                 if (which == LOOKS) {

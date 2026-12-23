@@ -265,6 +265,11 @@ public final class PhotoFix {
 
     /** Noise reduction, sharpening and vignette, in place on a mutable bitmap. */
     public void retouch(Bitmap bitmap) {
+        retouch(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight());
+    }
+
+    /** The same on a part of a picture: the vignette belongs to the whole, which starts this far up and left. */
+    public void retouch(Bitmap bitmap, int left, int top, int wholeWidth, int wholeHeight) {
         if (!retouches()) {
             return;
         }
@@ -284,7 +289,7 @@ public final class PhotoFix {
             } else {
                 System.arraycopy(here, 0, below, 0, w);
             }
-            row(above, here, below, out, y, h);
+            row(above, here, below, out, y + top, wholeHeight, left, wholeWidth);
             if (tone != null) {
                 for (int x = 0; x < w; x++) {
                     int p = out[x];
@@ -302,6 +307,10 @@ public final class PhotoFix {
 
     /** One row of {@link #retouch}. */
     void row(int[] above, int[] here, int[] below, int[] out, int y, int height) {
+        row(above, here, below, out, y, height, 0, here.length);
+    }
+
+    private void row(int[] above, int[] here, int[] below, int[] out, int y, int height, int left, int whole) {
         int w = here.length;
         float edge = 6 + smooth * 0.3f; // differences smaller than this count as noise
         float dy = height < 2 ? 0 : 2f * y / (height - 1) - 1;
@@ -345,7 +354,7 @@ public final class PhotoFix {
                 }
             }
             if (vignette != 0) {
-                float dx = w < 2 ? 0 : 2f * x / (w - 1) - 1;
+                float dx = whole < 2 ? 0 : 2f * (x + left) / (whole - 1) - 1;
                 float gain = 1 + vignette / 100f * 0.7f * (dx * dx + dy * dy) / 2;
                 c[0] *= gain;
                 c[1] *= gain;

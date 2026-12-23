@@ -1,205 +1,417 @@
 package com.pocketmonitor.app.moves;
 
-/** The moves in the guide. */
+/** The tutorials in the guide, grouped as the list shows them. */
 public final class Moves {
-    private static final int FOLLOW = 2;
-    private static final int TILT_LOCKED = 3;
-    private static final int DIRECTION_LOCK = 5;
-    private static final int NORMAL = 7;
-    private static final int SLOW = 8;
-    private static final String EASY = "Easy";
-    private static final String PRACTICE = "Needs practice";
+    private static final String AHEAD = "Check the ground ahead for steps, cables and obstacles.";
+    private static final String BEHIND = "You will walk backwards: check behind you first, or have someone guide you.";
+    private static final String ROUTE = "Check your whole route for obstacles before you start.";
 
-    private static final String CLEAR_AHEAD = "Check the ground ahead for steps, cables and obstacles.";
-    private static final String CLEAR_BEHIND = "You will walk backwards: check behind you first, or have someone guide you.";
+    private static Move[] group0() {
+        String g = "Push and pull";
+        return new Move[] {
+            new Move(g, "Push in", "Move towards the subject to draw the eye and build feeling.",
+                    "Stand about 6 m from your subject, camera at chest height.",
+                    "Walk slowly straight towards them, rolling from heel to toe.",
+                    "Keep their face in the same part of the picture as you get closer.",
+                    "Ease to a stop about 2 m away and hold for two seconds.",
+                    (t, p) -> p.camZ = -6 + 3.6 * t).gimbal(3, 8).check(AHEAD),
+            new Move(g, "Pull out", "Move away to show where your subject is. A good ending.",
+                    "Stand about 2 m from your subject, camera at chest height.",
+                    "Step backwards slowly and smoothly, keeping the lens level.",
+                    "Keep going so more of the place comes into the picture.",
+                    "Stop about 6 m away and hold for two seconds.",
+                    (t, p) -> p.camZ = -2.4 - 4 * t).gimbal(3, 8).check(BEHIND),
+            new Move(g, "Rush in", "A quick charge at the subject for surprise or urgency.",
+                    "Stand about 7 m away and agree the moment with your subject.",
+                    "Start with two quick, long steps.",
+                    "Keep the speed up with bent knees so the picture does not bounce.",
+                    "Stop sharply about 2 m away and freeze.",
+                    (t, p) -> p.camZ = -7 + 5 * t).practice().gimbal(3, 7).track().check(AHEAD, "Never run at someone who is not expecting it."),
+            new Move(g, "Through the gap", "Glide between two near objects towards the subject.",
+                    "Find two close things, such as chairs or plants, with a gap the camera fits through.",
+                    "Move forward slowly and aim for the middle of the gap.",
+                    "Let both sides slide out of the picture as you pass.",
+                    "Continue a little, then hold on the subject.",
+                    (t, p) -> p.camZ = -6 + 3.8 * t).gimbal(5, 8).check("Check the gap is wide enough for your hand as well.").blocks(new double[] {-0.75, -3.6, 0.5, 1.9}, new double[] {0.75, -3.6, 0.5, 1.9}),
+            new Move(g, "Doorway entrance", "Enter a room through its door and find the subject inside.",
+                    "Stand outside the door so the frame surrounds your view.",
+                    "Walk forward through the doorway at an even pace.",
+                    "As the frame leaves the picture, keep the subject centred.",
+                    "Stop a few steps inside and hold.",
+                    (t, p) -> p.camZ = -8 + 5 * t).gimbal(3, 8).check("Open the door fully before you start.").blocks(new double[] {-1.3, -4.5, 1.3, 2.6}, new double[] {1.3, -4.5, 1.3, 2.6}),
+            new Move(g, "Slow zoom in", "Tighten on a face without moving your feet.",
+                    "Stand still about 4 m away with your elbows against your body.",
+                    "Zoom in very gently with the left stick.",
+                    "Keep the face in the upper third while it grows.",
+                    "Let go of the stick and hold for two seconds.",
+                    (t, p) -> { p.camZ = -4; p.zoom = 1 + 2 * t; p.aimY = 1.1 + 0.4 * t; }).gimbal(3, 8).keys(Move.Key.ZOOM_IN, Move.Key.ZOOM_IN),
+            new Move(g, "Zoom out reveal", "Start on a detail, widen to show everything.",
+                    "Press 3\u00d7 and frame a detail or a face.",
+                    "Zoom out slowly with the left stick.",
+                    "Let the surroundings enter the picture.",
+                    "Stop at 1\u00d7 and hold.",
+                    (t, p) -> { p.camZ = -4; p.zoom = 3 - 2 * t; p.aimY = 1.5 - 0.4 * t; }).gimbal(3, 8).zoom(3).keys(Move.Key.ZOOM_OUT, Move.Key.ZOOM_OUT),
+            new Move(g, "Crash zoom", "A sudden snap closer, for comedy or shock.",
+                    "Stand still 4 m away and frame at 1\u00d7.",
+                    "Wait for the moment: a look, a word, a surprise.",
+                    "Tap 3\u00d7 once. The picture snaps in.",
+                    "Hold still for two seconds.",
+                    (t, p) -> { p.camZ = -4; p.zoom = t < 0.55 ? 1 : Math.min(3, 1 + (t - 0.55) * 20); p.aimY = p.zoom > 2 ? 1.45 : 1.1; }).gimbal(3, 7).keys(Move.Key.NONE, Move.Key.SNAP_ZOOM),
+            new Move(g, "Dolly zoom", "The subject stays the same size while the background closes in.",
+                    "Stand about 2.5 m from your subject at 1\u00d7.",
+                    "Walk back very slowly while you zoom in with the left stick.",
+                    "Keep the subject exactly the same size the whole way.",
+                    "Stop near 7.5 m and 3\u00d7, and hold.",
+                    (t, p) -> { p.camY = 1.2; p.camZ = -(2.5 + 5 * t); p.zoom = -p.camZ / 2.5; }).practice().gimbal(3, 8).keys(Move.Key.ZOOM_IN, Move.Key.ZOOM_IN).check(BEHIND, "Use a background with depth, such as a corridor.", "Practise once without recording."),
+            new Move(g, "Reverse dolly zoom", "The background opens up and seems to fall away from the subject.",
+                    "Stand about 7.5 m away at 3\u00d7.",
+                    "Walk towards them slowly while you zoom out.",
+                    "Keep them the same size as the background stretches.",
+                    "Stop at 2.5 m and 1\u00d7, and hold.",
+                    (t, p) -> { p.camY = 1.2; p.camZ = -(7.5 - 5 * t); p.zoom = -p.camZ / 2.5; }).practice().gimbal(3, 8).zoom(3).keys(Move.Key.ZOOM_OUT, Move.Key.ZOOM_OUT).check(AHEAD, "Practise once without recording."),
+        };
+    }
 
-    public static final Move[] ALL = {pushIn(), pullOut(), follow(), lead(), sideTracking(), orbit(), reveal(),
-        parallax(), lowMode(), dollyZoom()};
+    private static Move[] group1() {
+        String g = "Follow and travel";
+        return new Move[] {
+            new Move(g, "Follow", "Walk behind your subject and take the viewer along.",
+                    "Stand about 3 m behind your subject.",
+                    "Start walking when they do, at the same speed.",
+                    "Keep the same distance, glancing at the screen only briefly.",
+                    "Stop and let them walk on.",
+                    (t, p) -> { p.subjectZ = 6 * t; p.facing = 180; p.walked = 6 * t; p.camZ = p.subjectZ - 3; p.aimZ = p.subjectZ; }).gimbal(3, 7).track().check(AHEAD),
+            new Move(g, "Lead", "Walk backwards in front of your subject. Great for talking while walking.",
+                    "Face your subject from about 3 m.",
+                    "As they walk towards you, step back at the same speed.",
+                    "Take short soft steps and keep their head near the top third.",
+                    "Stop first and let them walk up to the camera.",
+                    (t, p) -> { p.subjectZ = 6 - 6 * t; p.walked = 6 * t; p.camZ = p.subjectZ - 3; p.aimZ = p.subjectZ; }).gimbal(3, 7).track().check(BEHIND),
+            new Move(g, "Side tracking", "Travel alongside your subject for a sense of energy.",
+                    "Stand 3.5 m to the side of your subject, lens facing them.",
+                    "Walk level with them using a crossing step.",
+                    "The camera keeps facing the same way, so just stay alongside.",
+                    "Slow down and let them leave the picture.",
+                    (t, p) -> { p.subjectX = -3 + 6 * t; p.facing = 90; p.walked = 6 * t; p.camX = p.subjectX; p.camZ = -3.5; p.aimX = p.subjectX; }).gimbal(5, 7).check(ROUTE),
+            new Move(g, "Over the shoulder follow", "See what they see, with their shoulder in the foreground.",
+                    "Stand just behind one shoulder, camera slightly higher than it.",
+                    "Walk when they walk, keeping the shoulder at one edge.",
+                    "Let the path ahead fill the rest of the picture.",
+                    "Stop together and hold on the view.",
+                    (t, p) -> { p.subjectZ = 5 * t; p.facing = 180; p.walked = 5 * t; p.camX = 0.45; p.camY = 1.65; p.camZ = p.subjectZ - 1.3; p.aimX = 0.45; p.aimY = 1.3; p.aimZ = p.subjectZ + 3; }).gimbal(3, 7).check(AHEAD),
+            new Move(g, "Heel follow", "Film the feet for suspense, travel or a sporty feel.",
+                    "Hold the camera near the ground behind their feet.",
+                    "Walk in step with them, camera just above the floor.",
+                    "Keep the shoes the same size in the picture.",
+                    "Stop and let the feet walk away.",
+                    (t, p) -> { p.subjectZ = 5 * t; p.facing = 180; p.walked = 5 * t; p.camY = 0.25; p.camZ = p.subjectZ - 1.6; p.aimZ = p.subjectZ; p.aimY = 0.35; }).gimbal(3, 7).side().check(AHEAD, "Use the wrist strap."),
+            new Move(g, "POV walk", "The viewer becomes you, seeing through your eyes.",
+                    "Hold the camera just under your eyes, looking forward.",
+                    "Walk naturally but softly.",
+                    "Turn the camera gently with the right stick to look around.",
+                    "Stop on the thing you came to see.",
+                    (t, p) -> { p.camZ = -8 + 5 * t; p.camY = 1.55; p.aimX = 1.5 * Math.sin(t * Math.PI); p.aimY = 1.3; p.aimZ = p.camZ + 6; }).gimbal(3, 8).keys(Move.Key.PAN_RIGHT, Move.Key.PAN_LEFT).check(AHEAD),
+            new Move(g, "Pass by", "Walk past the subject while the camera keeps watching them.",
+                    "Start a few metres before your subject, two steps to one side.",
+                    "Walk forward past them.",
+                    "The camera turns by itself to keep them in view; leave the stick alone.",
+                    "Finish looking back at them.",
+                    (t, p) -> { p.camX = -2.4; p.camZ = -5 + 8 * t; }).gimbal(2, 8).track().check(ROUTE),
+            new Move(g, "Overtake", "Come from behind, draw level and go ahead of the subject.",
+                    "Start a few steps behind and to the side of your walking subject.",
+                    "Walk faster and draw level.",
+                    "Pass them while the lens turns to keep their face.",
+                    "Settle in front, walking backwards.",
+                    (t, p) -> { p.subjectZ = 4 * t; p.facing = 180; p.walked = 4 * t; p.camX = -2.4; p.camZ = -3 + 10 * t; p.aimZ = p.subjectZ; }).practice().gimbal(2, 7).track().check(ROUTE),
+            new Move(g, "Diagonal approach", "Close in from a front corner for a lively arrival.",
+                    "Stand 6 m away, well to one side.",
+                    "Walk on a straight diagonal towards the subject.",
+                    "Keep them in the same place in the picture.",
+                    "Stop 2 m away at their side.",
+                    (t, p) -> { p.camX = -4 + 2.8 * t; p.camZ = -5 + 3.4 * t; }).gimbal(2, 8).track().check(AHEAD),
+            new Move(g, "Chase", "Stay close behind a runner or cyclist with a shaky, urgent feel.",
+                    "Stand 3 m behind your subject, strap on your wrist.",
+                    "Start running with them on their signal.",
+                    "Let a little shake remain: it adds speed.",
+                    "Slow down and let them get away.",
+                    (t, p) -> { p.subjectZ = 9 * t; p.facing = 180; p.walked = 14 * t; p.camZ = p.subjectZ - 2.5 - t; p.camY = 1.2 + 0.06 * Math.sin(t * 40); p.aimZ = p.subjectZ; }).practice().gimbal(2, 7).track().check(ROUTE, "Run only on clear, flat ground."),
+        };
+    }
+
+    private static Move[] group2() {
+        String g = "Orbit and arc";
+        return new Move[] {
+            new Move(g, "Half orbit", "Circle half way round to show the subject from new sides.",
+                    "Stand about 3 m from your subject.",
+                    "Walk a curve around them, keeping the same distance.",
+                    "Cross your feet without bouncing.",
+                    "Ease to a stop after half a circle.",
+                    (t, p) -> { double a = Math.toRadians(170 * t); p.camX = (3) * Math.sin(a); p.camZ = -(3) * Math.cos(a); p.camY = 1.4; }).gimbal(2, 7).track().check(ROUTE),
+            new Move(g, "Full 360", "One complete circle that makes the subject the centre of the world.",
+                    "Stand 3 m away and ask your subject to stay still.",
+                    "Walk a steady circle around them.",
+                    "Keep going past the back, at the same pace.",
+                    "Stop where you began and hold.",
+                    (t, p) -> { double a = Math.toRadians(360 * t); p.camX = (3) * Math.sin(a); p.camZ = -(3) * Math.cos(a); p.camY = 1.4; }).practice().gimbal(2, 7).track().check("Check the whole circle for obstacles."),
+            new Move(g, "Arc reveal", "Curve round from their back to their face.",
+                    "Stand behind your subject and to one side.",
+                    "Arc around towards their front.",
+                    "Let their face come into view slowly.",
+                    "Stop face on and hold.",
+                    (t, p) -> { double a = Math.toRadians(165 - 165 * t); p.camX = (2.8) * Math.sin(a); p.camZ = -(2.8) * Math.cos(a); p.camY = 1.4; }).gimbal(2, 8).track().check(ROUTE),
+            new Move(g, "Spiral in", "Circle and close in at the same time.",
+                    "Stand 5 m away.",
+                    "Walk around them while stepping inwards.",
+                    "Keep their head in the same place in the picture.",
+                    "Finish close, 1.8 m away.",
+                    (t, p) -> { double a = Math.toRadians(140 * t); p.camX = (5 - 3.2 * t) * Math.sin(a); p.camZ = -(5 - 3.2 * t) * Math.cos(a); p.camY = 1.4; }).practice().gimbal(2, 8).track().check(ROUTE),
+            new Move(g, "Spiral up", "Circle while lifting the camera from waist to overhead.",
+                    "Hold the camera at waist height, 3 m away.",
+                    "Walk around while raising your arm slowly.",
+                    "Tilt down gently with the right stick to keep them framed.",
+                    "Finish high and hold.",
+                    (t, p) -> { double a = Math.toRadians(140 * t); p.camX = (3) * Math.sin(a); p.camZ = -(3) * Math.cos(a); p.camY = 0.8 + 1.6 * t; }).practice().gimbal(2, 8).keys(Move.Key.NONE, Move.Key.TILT_DOWN).check(ROUTE),
+            new Move(g, "Low orbit", "A circle from knee height that makes the subject look strong.",
+                    "Hold the camera at knee height, 2.5 m away, and tilt up a little.",
+                    "Walk a curve around them with bent knees.",
+                    "Stay at the same height all the way.",
+                    "Stop and hold, looking up at them.",
+                    (t, p) -> { double a = Math.toRadians(150 * t); p.camX = (2.5) * Math.sin(a); p.camZ = -(2.5) * Math.cos(a); p.camY = 0.5; }).gimbal(2, 8).aim(Move.Key.TILT_UP, "you look up at them a little").check(ROUTE),
+            new Move(g, "Counter spin", "Subject turns one way as you circle the other, doubling the motion.",
+                    "Stand 3 m away and agree which way each of you turns.",
+                    "Circle to your right while they turn slowly to their right.",
+                    "Keep the pace of both the same.",
+                    "Stop together, face to face.",
+                    (t, p) -> { double a = Math.toRadians(90 * t); p.camX = (3) * Math.sin(a); p.camZ = -(3) * Math.cos(a); p.camY = 1.4; p.facing = -180 * t; }).practice().gimbal(2, 7).check(ROUTE),
+            new Move(g, "Pull-away orbit", "Circle and drift outwards to end the scene.",
+                    "Start 2 m from your subject.",
+                    "Walk around them while stepping outwards.",
+                    "Let more of the place enter the picture.",
+                    "Stop 6 m away and hold.",
+                    (t, p) -> { double a = Math.toRadians(130 * t); p.camX = (2 + 4 * t) * Math.sin(a); p.camZ = -(2 + 4 * t) * Math.cos(a); p.camY = 1.4; }).gimbal(2, 8).track().check(ROUTE),
+            new Move(g, "Selfie spin", "Turn on the spot with yourself in the picture while the world spins behind.",
+                    "Press Center back so the camera looks at you, arm stretched out.",
+                    "Turn your body slowly on the spot.",
+                    "Keep your arm still so your face stays put.",
+                    "Finish facing your first view.",
+                    (t, p) -> { double a = Math.toRadians(360 * t); p.camX = (1.3) * Math.sin(a); p.camZ = -(1.3) * Math.cos(a); p.camY = 1.45; p.aimY = 1.45; p.facing = 360 * t; }).selfie().gimbal(2, 7).check("Clear a circle wider than your arm."),
+            new Move(g, "Object orbit", "Circle a small object for a product or food shot.",
+                    "Put the object on a table and hold the camera 1 m from it.",
+                    "Move in a curve around the table.",
+                    "Keep the object centred and the same size.",
+                    "Stop on its best side.",
+                    (t, p) -> { double a = Math.toRadians(120 * t); p.camX = Math.sin(a); p.camZ = -1.0 * Math.cos(a); p.camY = 0.9; p.aimY = 0.5; p.size = 0.45; }).gimbal(2, 8).track().check("Light the object from one side."),
+        };
+    }
+
+    private static Move[] group3() {
+        String g = "Up and down";
+        return new Move[] {
+            new Move(g, "Tilt up reveal", "Start on the feet and travel up to the face.",
+                    "Stand 3 m away, tap 3\u00d7 and tilt down to their feet with the right stick.",
+                    "Push the right stick up, gently.",
+                    "Keep the push even until the face appears.",
+                    "Release and hold on the face.",
+                    (t, p) -> { p.aimY = 0.05 + 1.5 * t; p.zoom = 3; p.camZ = -3.5; }).gimbal(5, 8).zoom(3).aim(Move.Key.TILT_DOWN, "you see their feet").keys(Move.Key.TILT_UP, Move.Key.TILT_UP),
+            new Move(g, "Tilt down", "Come down from the sky or a sign to the subject.",
+                    "Tilt up to the sky or a sign with the right stick.",
+                    "Push the right stick down slowly.",
+                    "Slow the push as the subject appears.",
+                    "Hold on the subject.",
+                    (t, p) -> { p.aimY = 4.5 - 3.4 * t; p.camZ = -4; }).gimbal(5, 8).aim(Move.Key.TILT_UP, "you see the sky or the sign").keys(Move.Key.TILT_DOWN, Move.Key.TILT_DOWN),
+            new Move(g, "Pedestal up", "Raise the whole camera while it stays level.",
+                    "Hold the camera at knee height, level.",
+                    "Stand up and lift your arm in one smooth motion.",
+                    "Keep the lens level, not tilting.",
+                    "Stop above eye height.",
+                    (t, p) -> { p.camY = 0.4 + 1.8 * t; p.aimY = p.camY - 0.2; p.camZ = -3; }).gimbal(3, 8).side(),
+            new Move(g, "Pedestal down", "Sink from eye level to the ground for a quiet ending.",
+                    "Start above eye height, camera level.",
+                    "Bend your knees and lower your arm together.",
+                    "Keep the lens level all the way.",
+                    "Stop just above the floor.",
+                    (t, p) -> { p.camY = 2.2 - 1.9 * t; p.aimY = p.camY - 0.2; p.camZ = -3; }).gimbal(3, 8).side(),
+            new Move(g, "Crane up", "Rise high above the subject to show the whole place.",
+                    "Extend the monopod and hold it by the bottom, camera low.",
+                    "Raise the pole slowly like a crane.",
+                    "Tilt down with the right stick to keep the subject.",
+                    "Stop at the top and hold.",
+                    (t, p) -> { p.camY = 0.8 + 3 * t; p.camZ = -3.5 - t; p.aimY = 0.9; }).practice().monopod().gimbal(2, 8).side().keys(Move.Key.TILT_DOWN, Move.Key.TILT_DOWN).check("Look up for fans, branches and wires."),
+            new Move(g, "Crane down", "Descend from above to meet the subject.",
+                    "Hold the monopod high, looking down.",
+                    "Lower the pole slowly.",
+                    "Tilt up with the right stick as you come down.",
+                    "Finish at their eye level.",
+                    (t, p) -> { p.camY = 3.6 - 2.2 * t; p.camZ = -4 + t; p.aimY = 1.1; }).practice().monopod().gimbal(2, 8).side().keys(Move.Key.TILT_UP, Move.Key.TILT_UP).check("Look for people below you."),
+            new Move(g, "Overhead top shot", "Look straight down on a table, a bed or a dancer.",
+                    "Hold the pole above the subject and tilt fully down.",
+                    "Move slowly across the scene from above.",
+                    "Keep the pole level so the view does not swing.",
+                    "Hold over the most important thing.",
+                    (t, p) -> { p.camY = 4.5; p.camX = -1 + 2 * t; p.aimX = p.camX; p.camZ = -0.4; p.aimY = 0; }).monopod().gimbal(3, 8).aim(Move.Key.TILT_DOWN, "the lens looks straight down").check("Never hold the camera over someone\u2019s face without a strap."),
+            new Move(g, "Worm\u2019s eye", "Film from the floor looking up to make things tower.",
+                    "Put the camera close to the floor and tilt up.",
+                    "Glide it forward past the subject\u2019s feet.",
+                    "Keep looking up as they stand over you.",
+                    "Stop and hold.",
+                    (t, p) -> { p.camY = 0.12; p.camZ = -3.5 + 2.2 * t; p.aimY = 1.5; }).gimbal(3, 8).side().aim(Move.Key.TILT_UP, "the lens looks up").keys(Move.Key.TILT_UP, Move.Key.NONE).check("Watch that nobody steps on the camera."),
+            new Move(g, "Rise from cover", "Come up from behind a table or wall to discover the subject.",
+                    "Crouch so a table or low wall hides the subject.",
+                    "Rise slowly, keeping the lens level.",
+                    "Let the edge slide down out of the picture.",
+                    "Stop at eye height.",
+                    (t, p) -> { p.camY = 0.45 + 1.1 * t; p.aimY = p.camY - 0.15; p.camZ = -4.5; }).gimbal(3, 8).side().blocks(new double[] {0, -3, 3, 0.95}),
+            new Move(g, "Jib and push", "Rise and move forward at once, like a film crane.",
+                    "Hold the camera at waist height, 6 m away.",
+                    "Walk forward while you lift your arm.",
+                    "Tilt down a little to keep the subject centred.",
+                    "Stop high and close.",
+                    (t, p) -> { p.camZ = -6 + 3.5 * t; p.camY = 0.8 + 1.6 * t; }).practice().gimbal(2, 8).side().keys(Move.Key.NONE, Move.Key.TILT_DOWN).check(AHEAD),
+        };
+    }
+
+    private static Move[] group4() {
+        String g = "Pan and reveal";
+        return new Move[] {
+            new Move(g, "Slow pan", "Sweep across a view so the eye can take it in.",
+                    "Stand still with your feet apart.",
+                    "Push the right stick right, very gently.",
+                    "Keep the same push; do not hurry.",
+                    "Release and hold on the final view.",
+                    (t, p) -> { p.camZ = -5; p.aimX = -3.5 + 7 * t; }).gimbal(5, 8).keys(Move.Key.PAN_RIGHT, Move.Key.PAN_RIGHT),
+            new Move(g, "Pan with subject", "Stand still and turn to keep a passer-by in view.",
+                    "Stand 4 m from their path.",
+                    "As they enter, turn with the right stick.",
+                    "Keep a little empty space in front of them.",
+                    "Let them walk out of the picture.",
+                    (t, p) -> { p.camZ = -4; p.subjectX = -3.5 + 7 * t; p.facing = 90; p.walked = 7 * t; p.aimX = p.subjectX * 0.85; }).gimbal(5, 7).keys(Move.Key.PAN_RIGHT, Move.Key.PAN_RIGHT),
+            new Move(g, "Whip pan", "A lightning turn that blurs from one thing to another.",
+                    "Frame the first thing and hold.",
+                    "Flick the right stick hard to one side.",
+                    "Let go the moment you reach the second thing.",
+                    "Hold perfectly still.",
+                    (t, p) -> { p.camZ = -5; double s = Math.max(0, Math.min(1, (t - 0.4) * 5)); p.aimX = -3 + 6 * s; p.blur = s > 0 && s < 1 ? 1 : 0; }).practice().gimbal(2, 6).keys(Move.Key.NONE, Move.Key.FLICK_RIGHT),
+            new Move(g, "Wall reveal", "Slide out from behind something to uncover the scene.",
+                    "Stand so a wall or door frame hides the subject.",
+                    "Slide sideways slowly, lens pointing forward.",
+                    "Let the wall leave the picture as they appear.",
+                    "Stop once they are well framed.",
+                    (t, p) -> { p.camX = -3.2 + 3.6 * t; p.camZ = -4.5; p.aimX = p.camX; }).gimbal(5, 8).blocks(new double[] {-1.7, -2.5, 2.2, 2.6}).check("Check that your sideways path is clear."),
+            new Move(g, "Parallax slide", "Slide past something close to give the picture depth.",
+                    "Put a plant or post between you and the subject.",
+                    "Slide slowly to the right without turning your wrist.",
+                    "The near object sweeps past fast, the background slowly.",
+                    "Stop gently and hold.",
+                    (t, p) -> { p.camX = -1.8 + 3.6 * t; p.camZ = -4; }).gimbal(2, 8).track().blocks(new double[] {-0.8, -2, 0.16, 1.9}, new double[] {0.95, -2.2, 0.16, 1.5}),
+            new Move(g, "Foreground wipe", "Let a pillar cross the lens to hide the change of view.",
+                    "Stand beside a pillar or tree with the subject behind you.",
+                    "Walk so the pillar crosses the whole lens.",
+                    "Come out the other side onto a new view.",
+                    "Hold on the new view.",
+                    (t, p) -> { p.camX = -2.5 + 5 * t; p.camZ = -4; p.aimX = p.camX; p.subjectX = 1.8; }).gimbal(5, 7).blocks(new double[] {0, -3.3, 1.1, 2.8}).check("Do not scrape the lens on the pillar."),
+            new Move(g, "Frame within a frame", "Move towards a window or arch that frames the subject.",
+                    "Stand back so the window surrounds them.",
+                    "Walk forward slowly and straight.",
+                    "Keep the frame even on both sides.",
+                    "Stop while the frame is still visible.",
+                    (t, p) -> { p.camZ = -7 + 2.6 * t; }).gimbal(3, 8).blocks(new double[] {-1.15, -3.2, 0.8, 2.4}, new double[] {1.15, -3.2, 0.8, 2.4}),
+            new Move(g, "Walk into frame", "An empty scene, then the subject arrives.",
+                    "Frame the empty scene and do not move.",
+                    "Your subject walks in from one side.",
+                    "They stop on a third line of the picture.",
+                    "Hold while they settle.",
+                    (t, p) -> { p.camZ = -4; p.subjectX = -5 + 4.2 * t; p.facing = 90; p.walked = 4.2 * t; }).gimbal(5, 7).check("Mark the spot where they should stop."),
+            new Move(g, "Walk out of frame", "The subject leaves and the scene stays, a natural ending.",
+                    "Frame your subject and hold still.",
+                    "They turn and walk to one side.",
+                    "Do not follow them.",
+                    "Keep recording two seconds after they are gone.",
+                    (t, p) -> { p.camZ = -4; p.subjectX = 5 * t; p.facing = 90; p.walked = 5 * t; }).gimbal(5, 7),
+            new Move(g, "Glance and pan", "Show the subject look, then show what they see.",
+                    "Frame your subject in profile.",
+                    "They turn their head to look.",
+                    "Turn the right stick the way they look.",
+                    "Stop on the thing and hold.",
+                    (t, p) -> { p.camZ = -3.5; p.facing = 90 * Math.min(1, t * 2.5); double s = Math.max(0, (t - 0.45) / 0.55); p.aimX = 3 * s; p.aimY = 1.3; }).gimbal(5, 8).keys(Move.Key.NONE, Move.Key.PAN_RIGHT),
+        };
+    }
+
+    private static Move[] group5() {
+        String g = "Transitions and style";
+        return new Move[] {
+            new Move(g, "Hand cover cut", "Cover the lens to end one scene, uncover to start the next.",
+                    "Frame your subject and record.",
+                    "Your subject reaches out towards the lens.",
+                    "The hand fills the whole picture.",
+                    "Stop. Start the next clip covered, then pull the hand away.",
+                    (t, p) -> { p.camZ = -2.2; p.cover = Math.max(0, t - 0.5) * 2; }).gimbal(3, 7).cutAfter(),
+            new Move(g, "Body pass cut", "Someone walks right past the lens and hides the cut.",
+                    "Frame the scene and hold still.",
+                    "A person walks close across the lens.",
+                    "Cut while their body fills the picture.",
+                    "Film the next place starting the same way.",
+                    (t, p) -> { p.camZ = -4; p.cover = Math.max(0, 1 - Math.abs(t - 0.75) * 5); }).gimbal(5, 7).cutAfter(),
+            new Move(g, "Whip pan cut", "Join two places with a blur in the same direction.",
+                    "At the first place, frame and hold.",
+                    "Flick right hard and stop recording in the blur.",
+                    "At the second place, start recording and flick right again.",
+                    "Settle on the new subject.",
+                    (t, p) -> { p.camZ = -5; p.aimX = t < 0.5 ? 8 * t * t * t * t : -8 * (1 - t) * (1 - t) * (1 - t) * (1 - t); p.blur = Math.max(0, 1 - Math.abs(t - 0.5) * 5); }).practice().gimbal(2, 6).keys(Move.Key.FLICK_RIGHT, Move.Key.FLICK_RIGHT).cutBetween().check("Use the same direction and speed both times."),
+            new Move(g, "Match cut", "Same framing in two places, so one seems to become the other.",
+                    "Frame the subject in the centre; turn on the grid in Monitor.",
+                    "Record a few seconds and note where the head sits.",
+                    "Go to the new place and put the head on the same spot.",
+                    "Record the second clip.",
+                    (t, p) -> { p.camZ = -3; p.facing = t > 0.5 ? 20 : -20; p.cover = Math.max(0, 1 - Math.abs(t - 0.5) * 12); }).gimbal(3, 7).cutBetween().check("Use the same zoom button for both clips."),
+            new Move(g, "Sky transition", "Tilt to the sky, then come down somewhere new.",
+                    "Frame your subject.",
+                    "Tilt up to plain sky and stop recording.",
+                    "At the new place, start on the sky.",
+                    "Tilt down to reveal where you are.",
+                    (t, p) -> { p.camZ = -4; p.aimY = 1.1 + 7 * Math.max(0, 1 - Math.abs(t - 0.5) * 2); }).gimbal(5, 7).keys(Move.Key.TILT_UP, Move.Key.TILT_DOWN).cutBetween(),
+            new Move(g, "Dutch angle", "Lean the horizon to say something is not right.",
+                    "Frame your subject.",
+                    "Twist your wrist so the horizon leans.",
+                    "Hold the lean, or push in slowly.",
+                    "Stop while still leaning.",
+                    (t, p) -> { p.camZ = -3.5 + t; p.roll = 18 * Math.min(1, t * 2); }).gimbal(4, 8).check("FPV follow mode lets the camera lean with your hand."),
+            new Move(g, "Barrel roll", "The world turns over as you move forward.",
+                    "Point straight at the subject in FPV mode.",
+                    "Walk forward while you rotate your wrist.",
+                    "Keep turning as far as your arm allows.",
+                    "Come back level and hold.",
+                    (t, p) -> { p.camZ = -6 + 3 * t; p.roll = 180 * t; }).practice().gimbal(4, 6).check(AHEAD, "The gimbal limits how far it can lean."),
+            new Move(g, "Slow motion pass", "Turn a simple walk or hair flip into a dramatic moment.",
+                    "Choose Slow Motion and stand 3 m to the side.",
+                    "Your subject walks or turns past you.",
+                    "Move gently with them; slow motion hides small shakes.",
+                    "Record a second extra at the end.",
+                    (t, p) -> { p.camZ = -3; p.subjectX = -2 + 4 * t; p.facing = 90; p.walked = 4 * t; }).mode("Slow Motion").gimbal(2, 7).track().check("Shoot in bright light: slow motion needs it."),
+            new Move(g, "Hyperlapse walk", "Fly towards a landmark in a few seconds.",
+                    "Choose Hyperlapse and aim at a fixed point ahead.",
+                    "Walk steadily towards it for a long stretch.",
+                    "Keep the point in the same place in the picture.",
+                    "Stop and hold for a few seconds.",
+                    (t, p) -> { p.camZ = -12 + 9 * t; p.camY = 1.4 + 0.03 * Math.sin(t * 60); }).mode("Hyperlapse").gimbal(3, 8).check(ROUTE, "Allow at least 30 seconds of walking."),
+            new Move(g, "Still timelapse", "Clouds, traffic or a room filling up, sped up.",
+                    "Choose Timelapse and put the camera on something solid.",
+                    "Start recording and step away.",
+                    "Leave it for several minutes without touching.",
+                    "Come back and stop.",
+                    (t, p) -> { p.camZ = -6; p.subjectX = -5 + 10 * t; p.facing = 90; p.walked = 30 * t; }).mode("Timelapse").gimbal(3, 8).check("Charge the camera first.", "Do not leave it unattended in public."),
+        };
+    }
+
+    public static final Move[] ALL = all(group0(), group1(), group2(), group3(), group4(), group5());
 
     private Moves() {
     }
 
-    private static Move move(String name, String summary, String level, int follow, int speed, String[] before,
-            Move.Step[] steps, Move.Path path) {
-        Move move = new Move();
-        move.name = name;
-        move.summary = summary;
-        move.level = level;
-        move.follow = follow;
-        move.speed = speed;
-        move.before = before;
-        move.steps = steps;
-        move.path = path;
-        return move;
-    }
-
-    /** Get ready, two halves of the movement, then how to end it. */
-    private static Move.Step[] steps(String ready, String first, String second, String end) {
-        return new Move.Step[] {new Move.Step(ready, 0, 0, 4), new Move.Step(first, 0, 0.5, 4),
-            new Move.Step(second, 0.5, 1, 4), new Move.Step(end, 1, 1, 3.5)};
-    }
-
-    private static Move pushIn() {
-        return move("Push in", "Move towards the subject to draw the eye and build feeling.", EASY,
-                TILT_LOCKED, SLOW, new String[] {CLEAR_AHEAD},
-                steps("Stand about 6 m from your subject. Hold the camera at chest height and start recording.",
-                        "Walk slowly and straight towards them. Bend your knees and roll from heel to toe.",
-                        "Keep their face in the same part of the picture as you get closer.",
-                        "Slow to a gentle stop about 2 m away and hold for two seconds."),
-                (t, p) -> p.camZ = -6 + 3.6 * t);
-    }
-
-    private static Move pullOut() {
-        return move("Pull out", "Move away to show where your subject is. A good ending.", EASY,
-                TILT_LOCKED, SLOW, new String[] {CLEAR_BEHIND},
-                steps("Stand about 2 m from your subject, camera at chest height, and start recording.",
-                        "Step backwards slowly and smoothly, keeping the lens level.",
-                        "Keep going so more of the place comes into the picture.",
-                        "Stop about 6 m away and hold for two seconds."),
-                (t, p) -> p.camZ = -2.4 - 4 * t);
-    }
-
-    private static Move follow() {
-        return move("Follow", "Walk behind your subject and take the viewer along.", EASY,
-                TILT_LOCKED, NORMAL, new String[] {CLEAR_AHEAD, "Agree on the route and pace with your subject."},
-                steps("Stand about 3 m behind your subject and start recording.",
-                        "Start walking when they do, at the same speed.",
-                        "Keep the same distance. Watch the screen only in glances, and the ground often.",
-                        "Stop and let them walk on out of the picture."),
-                (t, p) -> {
-                    p.subjectZ = 6 * t;
-                    p.facing = 180;
-                    p.walked = 6 * t;
-                    p.camZ = p.subjectZ - 3;
-                    p.aimZ = p.subjectZ;
-                });
-    }
-
-    private static Move lead() {
-        return move("Lead", "Walk backwards in front of your subject. Great for talking while walking.", EASY,
-                TILT_LOCKED, NORMAL, new String[] {CLEAR_BEHIND},
-                steps("Face your subject from about 3 m and start recording.",
-                        "As they walk towards you, step backwards at the same speed.",
-                        "Take short, soft steps and keep their head near the top third of the picture.",
-                        "Stop first and let them walk up to the camera or past it."),
-                (t, p) -> {
-                    p.subjectZ = 6 - 6 * t;
-                    p.walked = 6 * t;
-                    p.camZ = p.subjectZ - 3;
-                    p.aimZ = p.subjectZ;
-                });
-    }
-
-    private static Move sideTracking() {
-        return move("Side tracking", "Travel alongside your subject for a sense of energy.", EASY,
-                DIRECTION_LOCK, NORMAL, new String[] {"Check the ground along your route: you will be looking sideways."},
-                steps("Stand about 3.5 m to the side of your subject, lens facing them, and start recording.",
-                        "Walk sideways or with a crossing step, level with them.",
-                        "The camera keeps facing the same way, so just stay alongside.",
-                        "Slow down and let them leave the picture."),
-                (t, p) -> {
-                    p.subjectX = -3 + 6 * t;
-                    p.facing = 90;
-                    p.walked = 6 * t;
-                    p.camX = p.subjectX;
-                    p.camZ = -3.5;
-                    p.aimX = p.subjectX;
-                });
-    }
-
-    private static Move orbit() {
-        return move("Orbit", "Circle your subject to make them the centre of the story.", EASY,
-                FOLLOW, NORMAL, new String[] {"Check the whole circle for obstacles before you start.",
-                    "Ask your subject to stay still."},
-                steps("Stand about 3 m from your subject and start recording.",
-                        "Walk a circle around them, turning your body so the lens stays on them.",
-                        "Keep the same distance all the way. Cross your feet without bouncing.",
-                        "Ease to a stop and hold for two seconds."),
-                (t, p) -> {
-                    double angle = Math.toRadians(150 * t);
-                    p.camX = 3 * Math.sin(angle);
-                    p.camZ = -3 * Math.cos(angle);
-                });
-    }
-
-    private static Move reveal() {
-        Move move = move("Reveal", "Slide out from behind something to uncover the scene.", EASY,
-                DIRECTION_LOCK, SLOW, new String[] {"Find a wall, door frame, tree or pillar to start behind.",
-                    "Check that your sideways path is clear."},
-                steps("Stand so the wall hides your subject from the lens, and start recording.",
-                        "Slide sideways slowly, keeping the lens pointed forwards.",
-                        "Let the wall leave the picture as your subject appears.",
-                        "Stop once they are well framed and hold for two seconds."),
-                (t, p) -> {
-                    p.camX = -3.2 + 3.6 * t;
-                    p.camZ = -4.5;
-                    p.aimX = p.camX;
-                });
-        move.blocks = new double[][] {{-1.7, -2.5, 2.2, 2.6}};
-        return move;
-    }
-
-    private static Move parallax() {
-        Move move = move("Parallax", "Slide past something close to give the picture depth.", EASY,
-                FOLLOW, SLOW, new String[] {"Pick something to shoot past: a plant, a post or a railing.",
-                    "Check that your sideways path is clear."},
-                steps("Put the close object between you and your subject. Start recording, then tap Start move.",
-                        "Slide slowly to the right without turning your wrist. The gimbal keeps the subject in view.",
-                        "The close object sweeps past quickly and the background slowly. That is the depth.",
-                        "Stop gently and hold for two seconds."),
-                (t, p) -> {
-                    p.camX = -1.8 + 3.6 * t;
-                    p.camZ = -4;
-                });
-        move.blocks = new double[][] {{-0.8, -2, 0.16, 1.9}, {0.95, -2.2, 0.16, 1.5}};
-        // The angle to the subject, 4 m away, from 1.8 m to each side.
-        move.panFrom = 24;
-        move.panTo = -24;
-        move.seconds = 12;
-        move.steps[1] = new Move.Step(move.steps[1].text, 0, 0.5, 6);
-        move.steps[2] = new Move.Step(move.steps[2].text, 0.5, 1, 6);
-        move.cameraPart = "turns by itself to hold the subject, over 12 seconds, as you slide to the right.";
-        return move;
-    }
-
-    private static Move lowMode() {
-        Move move = move("Low mode", "Skim near the ground. Movement feels faster and bigger.", EASY,
-                TILT_LOCKED, NORMAL, new String[] {CLEAR_AHEAD, "Use the wrist strap so the camera cannot drop."},
-                steps("Lower the camera to about a hand's height above the ground and start recording.",
-                        "Walk forwards with your arm relaxed, looking slightly up at the subject.",
-                        "Stay low and level. Do not let the camera swing as you step.",
-                        "Stop, hold for two seconds, then lift the camera."),
-                (t, p) -> {
-                    p.camY = 0.25;
-                    p.camZ = -5.5 + 3 * t;
-                    p.aimY = 0.8;
-                });
-        move.sideMap = true;
-        move.tilt = 8;
-        move.cameraPart = "points slightly upwards and holds there while you walk.";
-        return move;
-    }
-
-    private static Move dollyZoom() {
-        Move move = move("Dolly zoom", "The subject stays the same size while the background closes in.", PRACTICE,
-                TILT_LOCKED, SLOW, new String[] {CLEAR_BEHIND,
-                    "Use a background with depth, such as a corridor or a row of trees.",
-                    "Practise once without recording to match your pace to the zoom."},
-                steps("Stand about 2.5 m from your subject. Start recording, then tap Start move.",
-                        "Walk back very slowly and evenly, about 5 m in 14 seconds, while the camera zooms in.",
-                        "Keep the subject exactly the same size in the picture the whole way.",
-                        "Stop at about 7.5 m and 3× zoom, and hold for two seconds."),
-                (t, p) -> {
-                    p.camY = 1.2;
-                    p.camZ = -(2.5 + 5 * t);
-                    p.zoom = -p.camZ / 2.5;
-                });
-        move.zoomTo = 3;
-        move.seconds = 14;
-        // The animation walks at the same pace as the camera zooms.
-        move.steps[1] = new Move.Step(move.steps[1].text, 0, 0.5, 7);
-        move.steps[2] = new Move.Step(move.steps[2].text, 0.5, 1, 7);
-        move.cameraPart = "zooms from 1× to 3× by itself over 14 seconds while you walk back.";
-        return move;
+    private static Move[] all(Move[]... groups) {
+        java.util.List<Move> list = new java.util.ArrayList<>();
+        for (Move[] group : groups) {
+            java.util.Collections.addAll(list, group);
+        }
+        return list.toArray(new Move[0]);
     }
 }

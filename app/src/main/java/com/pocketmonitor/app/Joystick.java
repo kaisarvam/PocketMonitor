@@ -44,13 +44,32 @@ public final class Joystick extends View {
     @Override protected void onDraw(Canvas canvas) {
         float centre = getWidth() / 2f;
         float knob = centre * 0.35f;
-        paint.setColor(0xE6000000); // nearly solid, so the stick never gets lost in the picture
+        paint.setColor(getContext().getColor(R.color.surface)); // nearly solid, so it never gets lost
         canvas.drawCircle(centre, centre, centre, paint);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(centre * 0.02f);
-        paint.setColor(0x80FFFFFF);
+        paint.setStrokeWidth(centre * 0.014f);
+        paint.setColor(0x33FFFFFF);
         canvas.drawCircle(centre, centre, centre * 0.99f, paint);
+        canvas.drawCircle(centre, centre, knob * 1.45f, paint); // where the stick rests
         paint.setStyle(Paint.Style.FILL);
+        if (!vertical) {
+            // Small arrows: the four ways it moves the camera.
+            android.graphics.Path arrow = new android.graphics.Path();
+            float tip = centre * 0.86f;
+            float base = centre * 0.77f;
+            float half = centre * 0.075f;
+            arrow.moveTo(centre, centre - tip);
+            arrow.lineTo(centre + half, centre - base);
+            arrow.lineTo(centre - half, centre - base);
+            arrow.close();
+            paint.setColor(0x8CFFFFFF);
+            for (int turn = 0; turn < 4; turn++) {
+                canvas.save();
+                canvas.rotate(turn * 90, centre, centre);
+                canvas.drawPath(arrow, paint);
+                canvas.restore();
+            }
+        }
         if (vertical) {
             paint.setColor(0xFFFFFFFF);
             paint.setTextAlign(Paint.Align.CENTER);
@@ -58,7 +77,7 @@ public final class Joystick extends View {
             canvas.drawText("+", centre, centre * 0.32f, paint);
             canvas.drawText("−", centre, centre * 1.88f, paint);
         }
-        paint.setColor(held ? 0xFFFFFFFF : 0xE6FFFFFF);
+        paint.setColor(held ? getContext().getColor(R.color.accent) : 0xF2FFFFFF);
         canvas.drawCircle(centre + x * (centre - knob), centre - y * (centre - knob), knob, paint);
     }
 

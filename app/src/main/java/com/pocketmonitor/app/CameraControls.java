@@ -91,7 +91,7 @@ final class CameraControls {
                 value -> value == CameraSettings.AUTO ? "Auto" : "Manual",
                 value -> {
                                 pin((Button) v, value == CameraSettings.AUTO ? "Auto" : "Manual");
-                    send.accept(CameraSettings.exposureMode(value));
+                    chooseExposure(value);
                 }));
         iso = add(row, v -> choose("ISO",
                 camera.isoChoices.length > 1 ? camera.isoChoices : CameraSettings.DEFAULT_ISOS,
@@ -194,6 +194,13 @@ final class CameraControls {
         update(camera);
     }
 
+    private Runnable changed = () -> { };
+
+    /** Told whenever the controls are redrawn, including after a choice the camera has nothing to report for. */
+    void onChanged(Runnable r) {
+        changed = r;
+    }
+
     /** The camera said no: drop what was shown ahead of it and explain. */
     void refused(int command) {
         pins.clear();
@@ -206,14 +213,14 @@ final class CameraControls {
 
     /** Shows the chosen value at once, until the camera reports it or a moment passes. */
     /** Shows a settings popover as a see-through side panel: no dimming, live view stays visible and tappable. */
-    private static AlertDialog openPanel;
+    private static android.app.Dialog openPanel;
 
     /** Closes the settings panel that is open, if any: only one is ever shown. */
     /** Told when a side panel opens or closes, so the controls under it can step out of the way. */
     static java.util.function.Consumer<Boolean> panelWatcher;
 
     static void dismissPanel() {
-        AlertDialog old = openPanel;
+        android.app.Dialog old = openPanel;
         openPanel = null;
         if (old != null && old.isShowing()) {
             old.dismiss();
@@ -253,33 +260,62 @@ final class CameraControls {
         // A touch anywhere outside the panel closes it (and is not passed on to the picture).
         dialog.setCanceledOnTouchOutside(true);
         window.setDimAmount(0f);
-        android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
-        back.setColor(0xFF1B1B22); // solid: buttons behind must not show through
-        back.setCornerRadius(24 * m.density);
-        window.setBackgroundDrawable(back);
-        window.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
-        window.setLayout(Math.min((int) (290 * m.density), m.widthPixels * 3 / 10),
+        // A question stands in the middle; a picker that previews on the picture stays to the side.
+        boolean side = afterDismiss != null;
+        window.setGravity(side ? android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL
+                : android.view.Gravity.CENTER);
+        if (!side) {
+            window.setDimAmount(0.45f);
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        window.setLayout(Math.min((int) ((side ? 340 : 440) * m.density), m.widthPixels * (side ? 2 : 3) / 5),
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         return dialog;
     }
 
-    /** Slim single-line option rows. */
-    private android.widget.ListAdapter compact(String[] labels) {
-        return new android.widget.ArrayAdapter<String>(context,
-                android.R.layout.simple_list_item_single_choice, labels) {
-            @Override public View getView(int position, View convert, ViewGroup parent) {
-                View row = super.getView(position, convert, parent);
-                if (row instanceof android.widget.CheckedTextView) {
-                    android.widget.CheckedTextView text = (android.widget.CheckedTextView) row;
-                    text.setTextSize(14);
-                    text.setMinHeight(dp(38));
-                    text.setMinimumHeight(dp(38));
-                    text.setPadding(dp(14), 0, dp(10), 0);
-                    text.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                }
-                return row;
+    /** A settings sheet down the whole right edge: the picture stays visible and undimmed beside it. */
+    static void sheet(Context context, View content, Runnable afterDismiss) {
+        dismissPanel();
+        android.app.Dialog dialog = new android.app.Dialog(context, R.style.Sheet);
+        android.util.DisplayMetrics m = context.getResources().getDisplayMetrics();
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(context);
+        int gap = (int) (10 * m.density);
+        frame.setPadding(gap, gap, gap, gap);
+        content.setBackgroundResource(R.drawable.bg_sheet);
+        content.setClipToOutline(true);
+        frame.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        dialog.setContentView(frame);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.setOnDismissListener(d -> {
+            if (afterDismiss != null) {
+                afterDismiss.run();
             }
-        };
+            if (openPanel == dialog) {
+                openPanel = null;
+                if (panelWatcher != null) {
+                    panelWatcher.accept(false);
+                }
+            }
+        });
+        openPanel = dialog;
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            // The system bars stay as the screen behind has them.
+            window.setFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            window.setGravity(android.view.Gravity.END);
+            window.getAttributes().windowAnimations = android.R.style.Animation_InputMethod;
+        }
+        dialog.show();
+        if (window != null) {
+            window.setLayout(Math.min((int) (360 * m.density), m.widthPixels * 2 / 5),
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        }
+        if (panelWatcher != null) {
+            panelWatcher.accept(true);
+        }
     }
 
     private void pin(Button button, String text) {
@@ -359,13 +395,13 @@ final class CameraControls {
         visible(photoTool, stills);
         if (status.photoSize >= 0) {
             int hdrShots = HdrCapture.active(context, status.photoSize);
-            photoMenu.setText((hdrShots > 0 ? "Manual HDR " + hdrShots + " · ISO "
-                    + (HdrCapture.custom(context) ? "per shot"
-                    : CameraSettings.isoLabel(HdrCapture.iso(context))) : sizeName(status.photoSize))
-                    + " · " + ratioName(status.photoRatio) + " · "
-                    + (hdrShots > 0 ? "JPEG · " + pixels(status.photoSize, status.photoRatio)
-                    : storageName(status.photoStorage)
-                    + pictureSize(status.photoSize, status.photoRatio, status.photoStorage))
+            boolean superOn = SuperCapture.active(context, status.photoSize);
+            photoMenu.setText(superOn ? ratioName(status.photoRatio) + " photos · JPEG"
+                    : hdrShots > 0 ? hdrShots + " shots · ISO " + (HdrCapture.custom(context) ? "per shot"
+                    : CameraSettings.isoLabel(HdrCapture.iso(context))) + " · " + ratioName(status.photoRatio)
+                    + (status.photoTimer > 0 ? " · " + timerName(status.photoTimer) : "")
+                    : ratioName(status.photoRatio) + " · " + storageName(status.photoStorage)
+                    + pictureSize(status.photoSize, status.photoRatio, status.photoStorage)
                     + (status.photoTimer > 0 ? " · " + timerName(status.photoTimer) : ""));
         }
         visible(audioMenu, !photo);
@@ -374,6 +410,7 @@ final class CameraControls {
         if (refresher != null) {
             refresher.run();
         }
+        changed.run();
         mode.setEnabled(status.exposureMode >= 0);
         whiteBalance.setEnabled(status.whiteBalanceMode >= 0);
         color.setEnabled(status.colorChoices.length > 0 && !status.recording);
@@ -391,7 +428,7 @@ final class CameraControls {
         button.setBackgroundResource(R.drawable.bg_chip);
         button.setTextColor(0xFFFFFFFF);
         button.setTextSize(13);
-        button.setTypeface(null, android.graphics.Typeface.BOLD);
+        button.setTypeface(medium());
         button.setMinWidth(0);
         button.setMinHeight(0);
         button.setStateListAnimator(null);
@@ -399,15 +436,16 @@ final class CameraControls {
         LinearLayout.LayoutParams params;
         if (row == toolsRow) {
             iconOnly.add(button);
-            params = new LinearLayout.LayoutParams(dp(60), dp(48));
-            params.setMargins(0, dp(2), 0, dp(2));
+            button.setBackgroundResource(R.drawable.bg_tool);
+            params = new LinearLayout.LayoutParams(dp(64), dp(52));
+            params.setMargins(0, dp(1), 0, dp(1));
             button.setPadding(0, 0, 0, 0);
             button.setGravity(android.view.Gravity.CENTER);
         } else if (row == stripRow) {
             params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(30));
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
             params.setMargins(dp(3), 0, dp(3), 0);
-            button.setPadding(dp(9), 0, dp(9), 0);
+            button.setPadding(dp(12), 0, dp(12), 0);
             button.setTextSize(12);
         } else {
             params = new LinearLayout.LayoutParams(
@@ -492,7 +530,7 @@ final class CameraControls {
             box.removeViews(1, box.getChildCount() - 1);
             boolean manual = camera.exposureMode == CameraSettings.MANUAL;
             row(box, "Mode", new int[] {CameraSettings.AUTO, CameraSettings.MANUAL}, camera.exposureMode,
-                    v -> v == CameraSettings.AUTO ? "Auto" : "Manual", v -> send.accept(CameraSettings.exposureMode(v)));
+                    v -> v == CameraSettings.AUTO ? "Auto" : "Manual", this::chooseExposure);
             if (manual) {
                 row(box, "ISO", camera.isoChoices.length > 1 ? camera.isoChoices : CameraSettings.DEFAULT_ISOS,
                         camera.isoIndex, CameraSettings::isoLabel, v -> send.accept(CameraSettings.iso(v)));
@@ -519,6 +557,8 @@ final class CameraControls {
 
     /** Stands for our own HDR in the photo mode row; no size the camera knows. */
     private static final int MULTI_SHOT = 0x100;
+    /** Likewise for Manual Super Resolution. */
+    private static final int SUPER_RES = 0x101;
 
     private static String sizeName(int size) {
         return size == CameraSettings.PHOTO_SUPER ? "SuperPhoto" : "Standard";
@@ -554,9 +594,57 @@ final class CameraControls {
         return millis == 0 ? "Off" : millis == 500 ? "0.5 s" : millis / 1000 + " s";
     }
 
+    /** The photo style in use, as {@link PhotoStyles} numbers them. */
+    int photoStyle() {
+        return SuperCapture.active(context, camera.photoSize) ? PhotoStyles.SUPER_RESOLUTION
+                : HdrCapture.active(context, camera.photoSize) > 0 ? PhotoStyles.HDR
+                : camera.photoSize == CameraSettings.PHOTO_SUPER ? PhotoStyles.SUPER_PHOTO : PhotoStyles.STANDARD;
+    }
+
+    boolean offersSuperPhoto() {
+        for (int entry : camera.photoSizeChoices) {
+            if (entry >> 8 == CameraSettings.PHOTO_SUPER) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether Manual exposure was picked here; otherwise photos are metered by the camera. */
+    static boolean manualChosen(Context context) {
+        return context.getSharedPreferences("exposure", Context.MODE_PRIVATE).getBoolean("manual", false);
+    }
+
+    private void chooseExposure(int mode) {
+        context.getSharedPreferences("exposure", Context.MODE_PRIVATE).edit()
+                .putBoolean("manual", mode == CameraSettings.MANUAL).apply();
+        send.accept(CameraSettings.exposureMode(mode));
+    }
+
+    /** Our merged HDR and super resolution are made from standard photos; SuperPhoto is the camera's own. */
+    void choosePhotoStyle(int style) {
+        boolean hdr = style == PhotoStyles.HDR;
+        boolean superResolution = style == PhotoStyles.SUPER_RESOLUTION;
+        if ((hdr || superResolution) && camera.proMode != 1) {
+            Toast.makeText(context, (hdr ? "Manual HDR" : "Manual Super Resolution")
+                    + " needs PRO. Switch PRO on at the camera: swipe left, tap PRO.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        dismissPanel();
+        HdrCapture.setShots(context, hdr ? HdrCapture.FEWEST : 0);
+        SuperCapture.setOn(context, superResolution);
+        // HDR and super resolution always frame on auto exposure; they lock it themselves after Start.
+        if (camera.exposureMode == CameraSettings.MANUAL && (hdr || superResolution || !manualChosen(context))) {
+            send.accept(CameraSettings.exposureMode(CameraSettings.AUTO));
+        }
+        send.accept(CameraSettings.photoFormat(style == PhotoStyles.SUPER_PHOTO
+                ? CameraSettings.PHOTO_SUPER : CameraSettings.PHOTO_STANDARD, camera.photoRatio));
+        update(camera);
+    }
+
     /** Resolution, shape, file type and countdown for still photos, limited to what the camera offers. */
     private void openPhoto() {
-        LinearLayout box = panelBox("Photo");
+        LinearLayout box = panelBox("Photo settings");
         Runnable[] fill = new Runnable[1];
         fill[0] = () -> {
             box.removeViews(1, box.getChildCount() - 1);
@@ -569,38 +657,27 @@ final class CameraControls {
                 }
             }
             int hdrShots = HdrCapture.active(context, camera.photoSize);
+            boolean superOn = SuperCapture.active(context, camera.photoSize);
             if (!sizes.isEmpty()) {
-                // Our merged HDR is a mode of its own, at the normal size; SuperPhoto is left to the camera.
-                if (sizes.contains(CameraSettings.PHOTO_STANDARD)) {
-                    sizes.add(MULTI_SHOT);
-                }
-                row(box, "Photo mode", values(sizes), hdrShots > 0 ? MULTI_SHOT : camera.photoSize,
-                        v -> v == MULTI_SHOT ? "Manual HDR  " + pixels(CameraSettings.PHOTO_STANDARD,
-                                camera.photoRatio) : sizeName(v) + "  " + pixels(v, camera.photoRatio),
-                        v -> {
-                            if (v == MULTI_SHOT && camera.proMode != 1) {
-                                Toast.makeText(context, "Manual HDR needs PRO. Switch PRO on at the camera: "
-                                        + "swipe left, tap PRO.", Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            HdrCapture.setShots(context, v == MULTI_SHOT ? HdrCapture.FEWEST : 0);
-                            send.accept(CameraSettings.photoFormat(
-                                    v == MULTI_SHOT ? CameraSettings.PHOTO_STANDARD : v, camera.photoRatio));
-                            update(camera);
-                            fill[0].run();
-                        });
                 row(box, "Aspect ratio", values(ratios), camera.photoRatio, CameraControls::ratioName,
                         v -> send.accept(CameraSettings.photoFormat(camera.photoSize, v)));
             }
             int[] kinds = {1, 0, 2};
             // The merge is made from JPEGs and saved as one, so there is no file type to choose for it.
-            if (camera.photoStorageChoices.length > 0 && hdrShots == 0) {
+            if (camera.photoStorageChoices.length > 0 && hdrShots == 0 && !superOn) {
                 row(box, "File type", kinds, camera.photoStorage, CameraControls::storageName,
                         v -> send.accept(CameraSettings.photoStorage(v)));
             }
             row(box, "Timer", CameraSettings.PHOTO_TIMERS, camera.photoTimer, CameraControls::timerName,
                     v -> send.accept(CameraSettings.photoTimer(v)));
-            if (hdrShots > 0) {
+            if (superOn) {
+                note(box, "Tripod required. Aim at the middle of your picture and tap the shutter: four photos make a "
+                        + "picture about 1.8× wider than the view. For another size, pick 2×2, 3×3, 5×5 or 6×6 above the view.");
+                note(box, "The zoom you set is the detail you get. Exposure, white balance and focus are locked for "
+                        + "all the photos.");
+                note(box, "Moving people, leaves or water can double or cut at the joins. Once the picture is "
+                        + "saved, the source photos are deleted from the camera.");
+            } else if (hdrShots > 0) {
                 row(box, "Shots to merge", new int[] {5, 6, 7, 8}, hdrShots, String::valueOf, v -> {
                     HdrCapture.setShots(context, v);
                     update(camera);
@@ -623,11 +700,6 @@ final class CameraControls {
                             fill[0].run();
                         }, true);
                 }
-                row(box, HdrCapture.custom(context) ? "Show shot 1 settings in live view" : "Use this ISO in live view",
-                        new int[] {1, 0}, HdrCapture.live(context) ? 1 : 0, v -> v == 1 ? "On" : "Off", v -> {
-                            HdrCapture.setLive(context, v == 1);
-                            fill[0].run();
-                        });
                 TextView advanced = stepChip(HdrCapture.custom(context)
                         ? "Advanced: ISO and shutter per shot · On  ›" : "Advanced: ISO and shutter per shot  ›",
                         v -> openShots());
@@ -757,10 +829,8 @@ final class CameraControls {
         chip.setTextSize(14);
         chip.setTextColor(0xFFFFFFFF);
         chip.setGravity(android.view.Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
-        shape.setCornerRadius(dp(18));
-        shape.setColor(0x26FFFFFF);
-        chip.setBackground(shape);
+        chip.setTypeface(medium());
+        chip.setBackgroundResource(R.drawable.bg_option);
         chip.setOnClickListener(tap);
         return chip;
     }
@@ -807,14 +877,6 @@ final class CameraControls {
         showLive(box, fill[0], () -> "" + camera.selfieFlip);
     }
 
-    /** Sets the follow mode and speed, as the gimbal panel would. */
-    void setGimbal(int follow, int speed) {
-        gimbalFollow = follow;
-        gimbal(follow);
-        gimbalSpeed = speed;
-        gimbal(speed);
-    }
-
     private void gimbal(int action) {
         for (DumlFrame frame : CameraSettings.gimbalAction(action)) {
             send.accept(frame);
@@ -855,20 +917,38 @@ final class CameraControls {
             note(box, "Highlighted values are what was last set here.");
         };
         fill[0].run();
-        present(new AlertDialog.Builder(context).setView(scroll(box)).setPositiveButton("Close", null));
+        sheet(context, scroll(box), null);
     }
 
     private LinearLayout panelBox(String title) {
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(14), dp(16), dp(4));
+        box.setPadding(dp(20), dp(10), dp(20), dp(20));
+        LinearLayout head = new LinearLayout(context);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView name = new TextView(context);
-        name.setText(title);
-        name.setTextSize(17);
-        name.setTypeface(null, android.graphics.Typeface.BOLD);
-        name.setTextColor(0xFFFFFFFF);
-        box.addView(name);
+        name.setTextSize(20);
+        name.setTypeface(medium());
+        Icons.set(name, Icons.named(title), title);
+        name.setTextColor(context.getColor(R.color.text));
+        head.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(closeButton(context), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        box.addView(head);
         return box;
+    }
+
+    /** The cross at the top of a sheet. */
+    static View closeButton(Context context) {
+        android.widget.ImageButton close = new android.widget.ImageButton(context);
+        close.setImageResource(R.drawable.ic_close);
+        close.setBackgroundResource(R.drawable.bg_tool);
+        close.setContentDescription("Close");
+        close.setOnClickListener(v -> dismissPanel());
+        return close;
+    }
+
+    private static android.graphics.Typeface medium() {
+        return android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
     }
 
     private View scroll(View inside) {
@@ -887,7 +967,7 @@ final class CameraControls {
                 fill.run();
             }
         };
-        present(new AlertDialog.Builder(context).setView(scroll(box)).setPositiveButton("Close", null), () -> {
+        sheet(context, scroll(box), () -> {
             if (refresher == watch) {
                 refresher = null;
             }
@@ -918,32 +998,39 @@ final class CameraControls {
     private void row(LinearLayout box, String title, int[] values, int current, IntFunction<String> label,
             IntConsumer chosen, boolean wraps) {
         TextView name = new TextView(context);
-        name.setText(title);
-        name.setTextSize(12);
-        name.setTextColor(0xB3FFFFFF);
-        name.setPadding(0, dp(10), 0, dp(2));
+        name.setTextSize(13);
+        name.setTextColor(context.getColor(R.color.muted));
+        Icons.set(name, Icons.named(title), title);
+        name.setPadding(0, dp(16), 0, dp(8));
         box.addView(name);
+        boolean segmented = values.length >= 2 && values.length <= 4;
+        for (int value : values) {
+            segmented &= label.apply(value).length() <= (values.length == 2 ? 16 : values.length == 3 ? 11 : 8);
+        }
+        if (segmented) {
+            LinearLayout bar = new LinearLayout(context);
+            bar.setBackgroundResource(R.drawable.bg_card);
+            bar.setPadding(dp(3), dp(3), dp(3), dp(3));
+            for (int value : values) {
+                TextView item = option(label.apply(value), value == current, R.drawable.bg_option_flat,
+                        v -> chosen.accept(value));
+                bar.addView(item, new LinearLayout.LayoutParams(0, dp(38), 1));
+            }
+            box.addView(bar);
+            return;
+        }
         android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
-        ViewGroup chips = wraps ? new WrapLayout(context, dp(6)) : new LinearLayout(context);
+        ViewGroup chips = wraps ? new WrapLayout(context, dp(8)) : new LinearLayout(context);
         View[] marked = new View[1];
         for (int value : values) {
-            TextView chip = new TextView(context);
-            chip.setText(label.apply(value));
-            chip.setTextSize(14);
-            chip.setGravity(android.view.Gravity.CENTER);
-            chip.setMinWidth(dp(48));
-            chip.setPadding(dp(12), 0, dp(12), 0);
-            chip.setTextColor(value == current ? 0xFF000000 : 0xFFFFFFFF);
-            android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
-            shape.setCornerRadius(dp(18));
-            shape.setColor(value == current ? 0xFFFFB300 : 0x26FFFFFF);
-            chip.setBackground(shape);
-            chip.setOnClickListener(v -> chosen.accept(value));
+            TextView chip = option(label.apply(value), value == current, R.drawable.bg_option,
+                    v -> chosen.accept(value));
+            chip.setMinWidth(dp(56));
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
-            size.setMarginEnd(dp(6));
-            chips.addView(chip, wraps ? new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)) : size);
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
+            size.setMarginEnd(dp(8));
+            chips.addView(chip, wraps ? new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)) : size);
             if (value == current) {
                 marked[0] = chip;
             }
@@ -953,10 +1040,27 @@ final class CameraControls {
             return;
         }
         strip.addView(chips);
+        strip.setHorizontalFadingEdgeEnabled(true);
+        strip.setFadingEdgeLength(dp(24));
         box.addView(strip);
         if (marked[0] != null) {
             strip.post(() -> strip.scrollTo(marked[0].getLeft() - strip.getWidth() / 2 + marked[0].getWidth() / 2, 0));
         }
+    }
+
+    private TextView option(String text, boolean on, int background, View.OnClickListener tap) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextSize(14);
+        view.setTypeface(medium());
+        view.setGravity(android.view.Gravity.CENTER);
+        view.setPadding(dp(12), 0, dp(12), 0);
+        view.setTextColor(context.getColor(on ? R.color.on_accent : R.color.text));
+        view.setBackgroundResource(background);
+        view.setActivated(on);
+        view.setSelected(on);
+        view.setOnClickListener(tap);
+        return view;
     }
 
     /** Names a tool button: read aloud for accessibility, and written under its icon. */
@@ -980,30 +1084,105 @@ final class CameraControls {
         return (int) (value * context.getResources().getDisplayMetrics().density);
     }
 
+    /**
+     * One setting on a sheet. Labels of the form "1080p · 24 fps" are grouped by their first part, so a long list
+     * of formats reads as a few short rows.
+     */
     private void choose(String title, int[] values, int current, IntFunction<String> label,
             IntConsumer chosen) {
-        String[] labels = new String[values.length];
-        int checked = -1;
-        for (int i = 0; i < values.length; i++) {
-            labels[i] = label.apply(values[i]);
-            if (values[i] == current) {
-                checked = i;
-            }
-        }
+        LinearLayout box = panelBox(title);
+        int[] picked = {current};
         Demo[] demo = new Demo[1];
-        View head = heading(title, demo);
-        if (demo[0] != null) {
-            demo[0].show(title, checked >= 0 ? labels[checked] : "", Math.max(0, checked), values.length);
+        if (Demo.supports(title)) {
+            demo[0] = new Demo(context);
+            demo[0].compact(116);
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
+            place.topMargin = dp(12);
+            box.addView(demo[0], place);
         }
-        present(new AlertDialog.Builder(context)
-                .setCustomTitle(head)
-                .setSingleChoiceItems(compact(labels), checked, (dialog, which) -> {
-                    if (demo[0] != null) {
-                        demo[0].show(title, labels[which], which, values.length);
+        String help = HELP.get(title);
+        if (help != null) {
+            note(box, help);
+        }
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(LinearLayout.VERTICAL);
+        box.addView(list);
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            list.removeAllViews();
+            java.util.LinkedHashMap<String, java.util.List<Integer>> groups = new java.util.LinkedHashMap<>();
+            for (int value : values) {
+                String name = label.apply(value);
+                int cut = name.indexOf(" · ");
+                groups.computeIfAbsent(cut < 0 ? "" : name.substring(0, cut), k -> new java.util.ArrayList<>())
+                        .add(value);
+            }
+            for (java.util.Map.Entry<String, java.util.List<Integer>> group : groups.entrySet()) {
+                int[] members = group.getValue().stream().mapToInt(Integer::intValue).toArray();
+                IntFunction<String> shown = value -> {
+                    String name = label.apply(value);
+                    return name.substring(name.indexOf(" · ") < 0 ? 0 : name.indexOf(" · ") + 3);
+                };
+                IntConsumer pick = value -> {
+                    picked[0] = value;
+                    chosen.accept(value);
+                    fill[0].run();
+                };
+                if (group.getKey().isEmpty()) {
+                    // Plain choices: one full-width row each, easy to hit.
+                    for (int value : members) {
+                        TextView item = option(label.apply(value), value == picked[0], R.drawable.bg_option,
+                                v -> pick.accept(value));
+                        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, dp(48));
+                        place.topMargin = dp(8);
+                        list.addView(item, place);
                     }
-                    chosen.accept(values[which]);
-                })
-                .setNegativeButton("Close", null));
+                } else {
+                    grid(list, group.getKey(), members, picked[0], shown, pick);
+                }
+            }
+            if (demo[0] != null) {
+                for (int i = 0; i < values.length; i++) {
+                    if (values[i] == picked[0]) {
+                        demo[0].show(title, label.apply(values[i]), i, values.length);
+                    }
+                }
+            }
+        };
+        if (demo[0] != null) {
+            demo[0].show(title, "", 0, values.length);
+        }
+        fill[0].run();
+        sheet(context, scroll(box), null);
+    }
+
+    /** A heading over three even columns, so neighbouring groups line up. */
+    private void grid(LinearLayout box, String title, int[] values, int current, IntFunction<String> label,
+            IntConsumer chosen) {
+        TextView name = new TextView(context);
+        name.setTextSize(13);
+        name.setTextColor(context.getColor(R.color.muted));
+        Icons.set(name, Icons.named(title), title);
+        name.setPadding(0, dp(16), 0, 0);
+        box.addView(name);
+        LinearLayout line = null;
+        for (int i = 0; i < values.length || i % 3 != 0; i++) {
+            if (i % 3 == 0) {
+                line = new LinearLayout(context);
+                LinearLayout.LayoutParams below = new LinearLayout.LayoutParams(-1, -2);
+                below.topMargin = dp(8);
+                box.addView(line, below);
+            }
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, dp(44), 1);
+            cell.setMarginStart(i % 3 == 0 ? 0 : dp(8));
+            View item = new View(context); // keeps the last row's columns the same width
+            if (i < values.length) {
+                int value = values[i];
+                item = option(label.apply(value), value == current, R.drawable.bg_option,
+                        v -> chosen.accept(value));
+            }
+            line.addView(item, cell);
+        }
     }
 
     /** A title with one plain sentence under it saying what the setting does. */
@@ -1156,8 +1335,7 @@ final class CameraControls {
         IconButton(Context context) {
             super(context, null, 0);
             ink.setTextAlign(android.graphics.Paint.Align.CENTER);
-            ink.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT,
-                    android.graphics.Typeface.BOLD));
+            ink.setTypeface(medium());
             ink.setColor(0xFFFFFFFF);
         }
 
@@ -1175,7 +1353,7 @@ final class CameraControls {
         @Override protected void onDraw(android.graphics.Canvas canvas) {
             super.onDraw(canvas);
             float density = getResources().getDisplayMetrics().density;
-            int top = (int) (6 * density);
+            int top = (int) (8 * density);
             if (symbol != null) {
                 int left = (getWidth() - size) / 2;
                 symbol.setBounds(left, top, left + size, top + size);

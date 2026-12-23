@@ -83,7 +83,8 @@ final class TrackingPanel {
         TextView title = text("Tracking & focus", 19, true);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button close = new Button(context);
-        close.setText("✕");
+        Icons.set(close, R.drawable.ic_close, "");
+        close.setContentDescription("Close");
         close.setTextColor(0xFFFFFFFF);
         close.setBackgroundResource(R.drawable.bg_chip);
         close.setMinWidth(0);
@@ -110,6 +111,7 @@ final class TrackingPanel {
         how.setPadding(0, dp(2), 0, dp(10));
         tracking.addView(how);
         stop = chip("Stop tracking");
+        Icons.set(stop, R.drawable.ic_stop);
         stop.setOnClickListener(v -> {
             host.stopTracking();
             show();
@@ -191,6 +193,9 @@ final class TrackingPanel {
 
     void open() {
         root.setVisibility(View.VISIBLE);
+        if (CameraControls.panelWatcher != null) {
+            CameraControls.panelWatcher.accept(true); // nothing stays half covered
+        }
         send.accept(CameraSettings.readParam(0x3B));
         send.accept(CameraSettings.readParam(0x38));
         handler.removeCallbacks(refresh);
@@ -199,6 +204,9 @@ final class TrackingPanel {
 
     void hide() {
         root.setVisibility(View.GONE);
+        if (CameraControls.panelWatcher != null) {
+            CameraControls.panelWatcher.accept(false); // nothing stays half covered
+        }
         handler.removeCallbacks(refresh);
     }
 

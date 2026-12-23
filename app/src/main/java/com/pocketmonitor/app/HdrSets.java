@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Which photos were taken together to become one HDR picture. Kept by file name, which carries the time and
+ * Which photos were taken together to become one picture, by HDR or by super resolution. Kept by file name, which carries the time and
  * number, so a set is recognised both on the camera and among the downloaded files.
  */
 final class HdrSets {
@@ -25,6 +25,16 @@ final class HdrSets {
             editor.putString(name, all);
         }
         editor.apply();
+    }
+
+    /** Marks a set as taken for one super resolution picture, not for HDR. */
+    void markSuper(List<String> names) {
+        prefs.edit().putBoolean("#super_" + names.get(0), true).apply();
+    }
+
+    boolean isSuper(String name) {
+        List<String> set = of(name);
+        return set != null && prefs.getBoolean("#super_" + set.get(0), false);
     }
 
     /** Originals on the camera whose HDR picture is safely saved, waiting to be deleted. */

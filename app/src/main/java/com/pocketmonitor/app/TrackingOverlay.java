@@ -45,6 +45,8 @@ public final class TrackingOverlay extends View {
     private Consumer<DumlFrame> send;
     private List<float[]> faces = new ArrayList<>();
     private boolean suggesting = true;
+    /** No face boxes for now: a mode that only takes pictures of a scene wants a clean view. */
+    private boolean quiet;
     private long facesSeenAt;
     private int state = IDLE;
     private float[] box; // centre x, centre y, width, height
@@ -70,7 +72,7 @@ public final class TrackingOverlay extends View {
 
     /** Faces in the picture; a tap on one tracks it. A brief miss keeps the last ones. */
     void faces(List<float[]> found) {
-        if (!suggesting) {
+        if (!suggesting || quiet) {
             return;
         }
         long now = SystemClock.elapsedRealtime();
@@ -116,6 +118,14 @@ public final class TrackingOverlay extends View {
     void suggest(boolean on) {
         suggesting = on;
         if (!on) {
+            faces = new ArrayList<>();
+            invalidate();
+        }
+    }
+
+    void quiet(boolean on) {
+        if (quiet != on) {
+            quiet = on;
             faces = new ArrayList<>();
             invalidate();
         }
