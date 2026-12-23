@@ -2,6 +2,24 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1] - 2026-12-24
+
+### Added
+- Joystick top speed in the Gimbal panel: 5 to 100% of full speed, 25% (the earlier speed) by default, with
+  a reset. How far the stick is pushed still sets the speed, up to that limit
+- A large camera battery badge, with a separate badge while charging
+
+### Changed
+- A layout made for phones: smaller controls around a clear middle, the gimbal buttons in one column, and
+  tighter tutorial, guide and editor screens. Tablets keep their layout
+- The whole display is used, including the area beside the camera cut-out, with the system bars hidden
+- Tutorials draw the phone's own screen when shown on a phone
+- The photo button shows a camera
+
+### Fixed
+- Closing a side panel with its cross left the sticks, record button, zoom and mode bars hidden
+- Face boxes were never offered on wide phone screens
+
 ## [2.0] - 2026-12-23
 
 ### Changed

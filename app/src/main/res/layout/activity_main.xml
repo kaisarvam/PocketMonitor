@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:id="@+id/window"
+    android:layout_height="match_parent">
 
     <ScrollView
         android:id="@+id/setup"
@@ -254,6 +254,12 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
+            <com.pocketmonitor.app.BatteryBadge
+                android:id="@+id/battery"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp" />
+
             <ImageButton
                 android:id="@+id/cleanOn"
                 android:layout_width="40dp"
@@ -277,11 +283,11 @@
             android:background="@drawable/bg_float"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
-            android:layout_width="240dp"
+            android:layout_width="@dimen/gauges_width"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
-            android:layout_marginStart="96dp"
-            android:layout_marginBottom="200dp"
+            android:layout_marginStart="@dimen/gauges_start"
+            android:layout_marginBottom="@dimen/gauges_bottom"
             android:orientation="vertical">
 
             <com.pocketmonitor.app.GimbalBar
@@ -305,26 +311,27 @@
             android:layout_width="84dp"
             android:layout_height="84dp"
             android:layout_gravity="center_vertical|end"
-            android:layout_marginEnd="40dp"
+            android:layout_marginEnd="@dimen/record_end"
+            android:layout_marginBottom="@dimen/record_bottom"
             android:background="@drawable/bg_shutter"
             android:contentDescription="Record"
             android:stateListAnimator="@null" />
 
         <com.pocketmonitor.app.Joystick
             android:id="@+id/joystick"
-            android:layout_width="170dp"
-            android:layout_height="170dp"
+            android:layout_width="@dimen/stick_size"
+            android:layout_height="@dimen/stick_size"
             android:layout_gravity="bottom|end"
-            android:layout_marginEnd="22dp"
-            android:layout_marginBottom="24dp" />
+            android:layout_marginEnd="@dimen/stick_end"
+            android:layout_marginBottom="@dimen/stick_bottom" />
 
         <LinearLayout
             android:id="@+id/pathBox"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_marginStart="92dp"
-            android:layout_marginTop="72dp"
+            android:layout_marginStart="@dimen/path_start"
+            android:layout_marginTop="@dimen/path_top"
             android:orientation="vertical"
             android:visibility="gone">
 
@@ -470,8 +477,8 @@
             android:layout_height="wrap_content"
             android:minHeight="88dp"
             android:layout_gravity="bottom|end"
-            android:layout_marginEnd="22dp"
-            android:layout_marginBottom="156dp"
+            android:layout_marginEnd="@dimen/float_end"
+            android:layout_marginBottom="@dimen/float_bottom"
             android:orientation="horizontal"
             android:baselineAligned="false">
 
@@ -548,11 +555,11 @@
 
         <com.pocketmonitor.app.Joystick
             android:id="@+id/zoomStick"
-            android:layout_width="170dp"
-            android:layout_height="170dp"
+            android:layout_width="@dimen/stick_size"
+            android:layout_height="@dimen/stick_size"
             android:layout_gravity="bottom|start"
-            android:layout_marginStart="22dp"
-            android:layout_marginBottom="24dp" />
+            android:layout_marginStart="@dimen/zoom_stick_start"
+            android:layout_marginBottom="@dimen/stick_bottom" />
 
         <View
             android:id="@+id/bottomShade"
@@ -566,9 +573,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="60dp"
-            android:layout_marginBottom="200dp"
+            android:layout_marginStart="@dimen/rail_start"
+            android:layout_marginTop="@dimen/rail_top"
+            android:layout_marginBottom="@dimen/rail_bottom"
             android:scrollbars="none">
 
             <LinearLayout
@@ -585,8 +592,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
-            android:layout_marginStart="204dp"
-            android:layout_marginEnd="204dp"
+            android:layout_marginStart="@dimen/centre_start"
+            android:layout_marginEnd="@dimen/centre_end"
             android:layout_marginBottom="8dp" />
 
         <LinearLayout
@@ -594,8 +601,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginStart="204dp"
-            android:layout_marginEnd="204dp"
+            android:layout_marginStart="@dimen/centre_start"
+            android:layout_marginEnd="@dimen/centre_end"
             android:layout_marginBottom="62dp"
             android:gravity="center_horizontal"
             android:orientation="vertical">
@@ -626,6 +633,12 @@
             android:orientation="horizontal"
             android:baselineAligned="false"
             android:visibility="gone">
+
+            <com.pocketmonitor.app.BatteryBadge
+                android:id="@+id/cleanBattery"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp" />
 
             <TextView
                 android:id="@+id/cleanInfo"

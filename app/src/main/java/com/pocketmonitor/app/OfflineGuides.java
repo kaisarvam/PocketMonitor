@@ -51,40 +51,41 @@ final class OfflineGuides {
         screen.setBackgroundColor(0xFF0D0E12);
         screen.setClickable(true);
         screen.setVisibility(View.GONE);
+        screen.setTag("ownCutout");
 
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(20), dp(12), dp(20), dp(16));
+        column.setPadding(dp(phone() ? 10 : 20), dp(phone() ? 6 : 12), dp(phone() ? 10 : 20), dp(phone() ? 8 : 16));
         screen.addView(column, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading = text(22, 0xFFFFFFFF);
+        TextView heading = text(phone() ? 17 : 22, 0xFFFFFFFF);
         Icons.set(heading, R.drawable.ic_pro, "App guides");
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         Button close = button("Close", v -> close());
         Icons.set(close, R.drawable.ic_close);
-        header.addView(close, new LinearLayout.LayoutParams(-2, dp(44)));
+        header.addView(close, new LinearLayout.LayoutParams(-2, dp(phone() ? 34 : 44)));
         column.addView(header);
 
         LinearLayout body = new LinearLayout(activity);
         body.setBaselineAligned(false);
         LinearLayout.LayoutParams below2 = new LinearLayout.LayoutParams(-1, 0, 1);
-        below2.topMargin = dp(10);
+        below2.topMargin = dp(phone() ? 4 : 10);
         column.addView(body, below2);
 
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         ScrollView names = new ScrollView(activity);
         names.addView(list);
-        body.addView(names, new LinearLayout.LayoutParams(dp(260), -1));
+        body.addView(names, new LinearLayout.LayoutParams(dp(phone() ? 220 : 260), -1));
         for (int i = 0; i < TOPICS.length; i++) {
             int which = i;
             Button item = button(TOPICS[i][0], v -> choose(which));
             item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             items[i] = item;
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(40));
-            size.bottomMargin = dp(6);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(phone() ? 34 : 40));
+            size.bottomMargin = dp(phone() ? 3 : 6);
             list.addView(item, size);
         }
 
@@ -92,22 +93,23 @@ final class OfflineGuides {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setGravity(Gravity.CENTER_HORIZONTAL);
         page.setBackgroundResource(R.drawable.bg_card);
-        page.setPadding(dp(24), dp(20), dp(24), dp(20));
+        page.setPadding(dp(16), dp(phone() ? 10 : 20), dp(16), dp(phone() ? 10 : 20));
         LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, -1, 1);
         side.leftMargin = dp(16);
         body.addView(page, side);
-        title = text(22, 0xFFFFFFFF);
+        title = text(phone() ? 17 : 22, 0xFFFFFFFF);
         page.addView(title);
         demo = new Demo(activity);
-        demo.compact(330);
-        LinearLayout.LayoutParams picture = new LinearLayout.LayoutParams(dp(560), -2);
-        picture.topMargin = dp(16);
+        demo.compact(phone() ? 260 : 330);
+        LinearLayout.LayoutParams picture = new LinearLayout.LayoutParams(dp(phone() ? 460 : 560), -2);
+        picture.topMargin = dp(phone() ? 8 : 16);
         page.addView(demo, picture);
         how = text(16, 0xFFFFFFFF);
         how.setGravity(Gravity.CENTER);
-        how.setPadding(0, dp(16), 0, 0);
+        how.setPadding(0, dp(phone() ? 8 : 16), 0, 0);
         page.addView(how);
 
+        Screen.runToEdge(screen, column, names);
         int index = root.indexOfChild(below);
         root.addView(screen, index < 0 ? root.getChildCount() : index, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -135,6 +137,10 @@ final class OfflineGuides {
         title.setText(TOPICS[which][0]);
         demo.show(TOPICS[which][1], TOPICS[which][2], 0, 1);
         how.setText(TOPICS[which][3]);
+    }
+
+    private boolean phone() {
+        return activity.getResources().getConfiguration().smallestScreenWidthDp < 600;
     }
 
     private TextView text(int size, int colour) {

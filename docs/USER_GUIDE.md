@@ -13,12 +13,14 @@ For manual exposure, D-Log and Manual HDR, switch PRO on at the camera: swipe le
 
 ## Live view
 
-- The top bar shows the mode and size, ISO, shutter speed, applied LUT, battery (with **⚡ Charging** while the camera
-  charges) and free space.
+- The top bar shows the mode and size, ISO, shutter speed, applied LUT and free space. The camera's battery has
+  its own badge, with a green **Charging** badge while it charges.
 - The shooting modes run along the bottom: tap one, or swipe along the row. Tap the chosen mode to see all of
   them with what each is for. The record or shutter button is on the right.
 - In Photo mode, choose **Standard**, **SuperPhoto**, **HDR** or **Super Res** above the picture.
 - The left buttons open exposure, photo settings, tracking, gimbal and monitor aids in a panel on the right.
+- **Gimbal** has **Joystick top speed**: how fast the gimbal turns with the stick at its edge. 25% is the default;
+  push the stick less to turn more slowly.
 - The sticks move the gimbal and zoom. **Center front** and **Center back** recentre it.
 - **Clean view** hides everything except movement and zoom.
 

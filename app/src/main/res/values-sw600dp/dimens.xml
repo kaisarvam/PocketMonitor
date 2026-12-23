@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live view placement: tablets. -->
+<resources>
+    <dimen name="stick_size">170dp</dimen>
+    <dimen name="stick_bottom">24dp</dimen>
+    <dimen name="stick_end">22dp</dimen>
+    <dimen name="zoom_stick_start">22dp</dimen>
+    <dimen name="rail_start">16dp</dimen>
+    <dimen name="rail_top">60dp</dimen>
+    <dimen name="rail_bottom">200dp</dimen>
+    <dimen name="gauges_width">240dp</dimen>
+    <dimen name="gauges_start">96dp</dimen>
+    <dimen name="gauges_bottom">200dp</dimen>
+    <dimen name="float_end">22dp</dimen>
+    <dimen name="float_bottom">156dp</dimen>
+    <dimen name="path_start">92dp</dimen>
+    <dimen name="path_top">72dp</dimen>
+    <dimen name="centre_start">204dp</dimen>
+    <dimen name="centre_end">204dp</dimen>
+    <dimen name="record_end">40dp</dimen>
+    <dimen name="record_bottom">0dp</dimen>
+</resources>

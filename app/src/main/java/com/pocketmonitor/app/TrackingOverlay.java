@@ -361,7 +361,10 @@ public final class TrackingOverlay extends View {
         return now - facesSince < 3_000;
     }
 
-    /** A suggested face behind a button or panel would look like part of it, so it is not offered. */
+    /**
+     * A face hidden behind a button or panel would look like part of it, so it is not offered. Only its
+     * middle counts: on a phone a face near the camera almost always brushes one of the bars.
+     */
     private boolean underControls(float[] face) {
         if (!(getParent() instanceof android.view.ViewGroup)) {
             return false;
@@ -372,10 +375,12 @@ public final class TrackingOverlay extends View {
                 getLeft() + (face[0] + face[2] / 2) * getWidth(), getTop() + (face[1] + face[3] / 2) * getHeight());
         for (int i = parent.indexOfChild(this) + 1; i < parent.getChildCount(); i++) {
             View control = parent.getChildAt(i);
-            boolean fullScreen = control.getWidth() > parent.getWidth() * 0.9f
+            // Layers as wide as the picture are not controls. A wide phone shows it narrower than the screen.
+            boolean fullScreen = control.getWidth() > getWidth() * 0.9f
                     && control.getHeight() > parent.getHeight() * 0.25f;
             if (control.getVisibility() == VISIBLE && control.getId() != R.id.bottomShade && !fullScreen
-                    && mine.intersects(control.getLeft(), control.getTop(), control.getRight(), control.getBottom())) {
+                    && mine.centerX() >= control.getLeft() && mine.centerX() < control.getRight()
+                    && mine.centerY() >= control.getTop() && mine.centerY() < control.getBottom()) {
                 return true;
             }
         }

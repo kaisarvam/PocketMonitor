@@ -18,6 +18,7 @@ import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -111,6 +112,24 @@ public class MainActivity extends Activity
             handler.postDelayed(this, KEEPALIVE_MS);
         }
     };
+
+    /** The height in dp a phone is given, so that the controls have room around the picture. */
+    private static final int PHONE_HEIGHT_DP = 540;
+
+    /** A phone held sideways is only about 400 dp high: everything is drawn a little smaller there. */
+    @Override protected void attachBaseContext(android.content.Context base) {
+        android.content.res.Configuration now = base.getResources().getConfiguration();
+        if (now.smallestScreenWidthDp < PHONE_HEIGHT_DP) {
+            float scale = now.smallestScreenWidthDp / (float) PHONE_HEIGHT_DP;
+            android.content.res.Configuration smaller = new android.content.res.Configuration(now);
+            smaller.densityDpi = Math.round(now.densityDpi * scale);
+            smaller.screenWidthDp = Math.round(now.screenWidthDp / scale);
+            smaller.screenHeightDp = Math.round(now.screenHeightDp / scale);
+            smaller.smallestScreenWidthDp = PHONE_HEIGHT_DP;
+            base = base.createConfigurationContext(smaller);
+        }
+        super.attachBaseContext(base);
+    }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -220,6 +239,7 @@ public class MainActivity extends Activity
                 superRes.takeOver(); // a hand on the stick ends the automatic shots
                 paths.interrupt();
             }
+            softStick.speed(CameraControls.stickSpeed(this));
             softStick.push(x, y);
             if (!steering) {
                 steering = true;
@@ -335,7 +355,7 @@ public class MainActivity extends Activity
         // Its buttons sit under the top row, where the progress of the shots shows afterwards.
         FrameLayout.LayoutParams under = new FrameLayout.LayoutParams(-2, -2,
                 android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
-        under.topMargin = (int) (110 * getResources().getDisplayMetrics().density);
+        under.topMargin = (int) ((getResources().getConfiguration().smallestScreenWidthDp < 600 ? 52 : 110) * getResources().getDisplayMetrics().density);
         liveView.addView(superFrame.bar, under);
         photoStyles = new PhotoStyles(this, liveView, style -> controls.choosePhotoStyle(style));
         // The files kept on this device need no camera.
@@ -427,6 +447,15 @@ public class MainActivity extends Activity
                         v.post(this::fitVideo);
                     }
                 });
+        if (getResources().getConfiguration().smallestScreenWidthDp < 600) {
+            stackFloatButtons();
+        }
+        Screen.immersive(getWindow());
+        Screen.keepClearOfCutout(findViewById(R.id.window),
+                new android.view.ViewGroup[] {findViewById(R.id.live), findViewById(R.id.gallery)},
+                findViewById(R.id.video), findViewById(R.id.overlay), findViewById(R.id.monitor), superFrame,
+                findViewById(R.id.bottomShade), findViewById(R.id.galleryGrid), findViewById(R.id.galleryPicture),
+                findViewById(R.id.galleryVideo), findViewById(R.id.galleryCompareOverlay));
         // Reconnect to the camera used last time without any taps.
         showSaved();
         if (lastCamera() != null && hasPermissions()
@@ -518,6 +547,32 @@ public class MainActivity extends Activity
     @Override protected void onPause() {
         surface.onPause();
         super.onPause();
+    }
+
+    /** A phone has no width to spare: the gimbal buttons stand in one column down the right edge. */
+    private void stackFloatButtons() {
+        float dp = getResources().getDisplayMetrics().density;
+        LinearLayout row = findViewById(R.id.floatRow);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(android.view.Gravity.END);
+        View column = findViewById(R.id.pathColumn);
+        LinearLayout.LayoutParams whole = (LinearLayout.LayoutParams) column.getLayoutParams();
+        whole.setMargins(0, 0, 0, 0);
+        column.setLayoutParams(whole);
+        for (int id : new int[] {R.id.drawPath, R.id.specialMoves, R.id.lookFront, R.id.lookBack}) {
+            View button = findViewById(id);
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(
+                    Math.round(132 * dp), Math.round(34 * dp));
+            place.topMargin = id == R.id.drawPath ? 0 : Math.round(6 * dp);
+            button.setLayoutParams(place);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) {
+            Screen.immersive(getWindow()); // a dialog or the keyboard brings the bars back
+        }
     }
 
     @Override protected void onResume() {
@@ -1027,12 +1082,26 @@ public class MainActivity extends Activity
         shootingMode = camera.shootingMode;
         showVideoTools(!CameraSettings.isPhoto(shootingMode));
         record.setSelected(CameraSettings.isPhoto(shootingMode));
+        record.setForeground(CameraSettings.isPhoto(shootingMode) ? shutterSymbol() : null);
         record.setActivated(recording);
         record.setContentDescription(CameraSettings.isPhoto(shootingMode) ? "Take photo"
                 : recording ? "Stop recording" : "Record");
         reported = camera;
         showSuperFrame();
         showInfo();
+    }
+
+    private android.graphics.drawable.Drawable shutter;
+
+    /** A camera in the middle of the white button, so it reads as taking a photo. */
+    private android.graphics.drawable.Drawable shutterSymbol() {
+        if (shutter == null) {
+            android.graphics.drawable.Drawable camera = getDrawable(R.drawable.ic_photo).mutate();
+            camera.setTint(0xFF17181C);
+            int edge = Math.round(23 * getResources().getDisplayMetrics().density);
+            shutter = new android.graphics.drawable.InsetDrawable(camera, edge);
+        }
+        return shutter;
     }
 
     private boolean videoTools = true;
@@ -1280,23 +1349,10 @@ public class MainActivity extends Activity
         if (camera.colorMode == 0x3C) {
             line.append("HDR   ");
         }
-        if (camera.battery >= 0) {
-            line.append("\uFFFC ").append(camera.battery).append(camera.charging ? "% ⚡ Charging   " : "%   ");
-        }
         if (camera.storageFreeMb >= 0) {
             line.append(String.format(Locale.ROOT, "SD %.0f GB free", camera.storageFreeMb / 1024f));
         }
         android.text.SpannableString text = new android.text.SpannableString(line);
-        int cell = line.indexOf("\uFFFC");
-        if (cell >= 0) {
-            android.graphics.drawable.Drawable symbol = getDrawable(R.drawable.ic_battery);
-            int size = (int) (info.getTextSize() * 1.1f);
-            symbol.setBounds(0, 0, size, size);
-            symbol.setTint(camera.battery <= 15 && !camera.charging ? getColor(R.color.danger)
-                    : camera.charging ? 0xFF4CD964 : getColor(R.color.text));
-            text.setSpan(new android.text.style.ImageSpan(symbol, android.text.style.ImageSpan.ALIGN_BASELINE),
-                    cell, cell + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
         if (lut != null) {
             int start = line.indexOf("LUT " + lut);
             text.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFC83D), start, start + 4 + lut.length(),
@@ -1307,6 +1363,9 @@ public class MainActivity extends Activity
             text.setSpan(new android.text.style.ForegroundColorSpan(0xFFFF5252), 0, end,
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        // The battery has badges of its own, so it is found at a glance.
+        ((BatteryBadge) findViewById(R.id.battery)).set(camera.battery, camera.charging);
+        ((BatteryBadge) findViewById(R.id.cleanBattery)).set(camera.battery, camera.charging);
         info.setText(text);
         ((TextView) findViewById(R.id.cleanInfo)).setText(text);
     }

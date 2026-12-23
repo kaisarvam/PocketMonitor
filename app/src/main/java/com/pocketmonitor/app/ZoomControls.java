@@ -66,7 +66,7 @@ final class ZoomControls {
     ZoomControls(Context context, LinearLayout row, Consumer<DumlFrame> send) {
         this.send = send;
         for (int stop : new int[] {1, 3, 6}) {
-            float scale = context.getResources().getDisplayMetrics().density;
+            float scale = size(context);
             Button button = new Button(context);
             button.setText(stop + "×");
             button.setAllCaps(false);
@@ -84,7 +84,7 @@ final class ZoomControls {
             button.setOnClickListener(v -> glide(stop));
             row.addView(button, params);
         }
-        float density = context.getResources().getDisplayMetrics().density;
+        float density = size(context);
         slider = new SeekBar(context);
         slider.setMax(STEPS);
         row.addView(slider, new LinearLayout.LayoutParams((int) (240 * density),
@@ -219,5 +219,12 @@ final class ZoomControls {
 
     private static int progress(double factor) {
         return (int) Math.round(Math.log(factor) / Math.log(MAX) * STEPS);
+    }
+
+    /** Pixels per unit of the zoom bar. A phone draws everything smaller; this bar keeps its size. */
+    private static float size(Context context) {
+        android.content.res.Resources res = context.getResources();
+        float density = res.getDisplayMetrics().density;
+        return res.getConfiguration().smallestScreenWidthDp < 600 ? density * 1.08f : density;
     }
 }

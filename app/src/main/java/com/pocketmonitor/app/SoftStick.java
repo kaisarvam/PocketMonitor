@@ -14,6 +14,19 @@ final class SoftStick {
     /** The distance from an end of the travel at which the joystick starts to brake. */
     private static final double BRAKE = 12; // degrees
 
+    /**
+     * The joystick's top speed, in percent of the camera's full stick speed: what the gimbal does with the
+     * thumb at the edge. Nearer the middle it is slower, whatever the top speed is.
+     */
+    static final int LEAST = 5;
+    static final int MOST = 100;
+    static final int STEP = 5;
+    /** A quarter of full, kept slow on purpose: the camera squares the stick, so this is REACH of its travel. */
+    static final int USUAL = 25;
+
+    /** The top speed as a multiple of the usual one. */
+    private double boost = 1;
+
     double x;
     double y;
     // Eased as speeds (the camera squares the stick), so the gimbal itself starts and stops softly.
@@ -22,9 +35,20 @@ final class SoftStick {
     private double wantedX;
     private double wantedY;
 
+    void speed(int percent) {
+        boost = percent / (double) USUAL;
+    }
+
+    /** One step up ({@code by} 1) or down (-1) from {@code percent}, stopping at either end. */
+    static int next(int percent, int by) {
+        return Math.max(LEAST, Math.min(MOST, percent + by * STEP));
+    }
+
     void push(double toX, double toY) {
-        wantedX = squared(toX * REACH);
-        wantedY = squared(toY * REACH);
+        // The camera squares the stick, so its travel grows with the square root of the speed wanted.
+        double reach = REACH * Math.sqrt(boost);
+        wantedX = squared(toX * reach);
+        wantedY = squared(toY * reach);
     }
 
     /**
@@ -45,12 +69,13 @@ final class SoftStick {
     }
 
     /** How much of the speed is allowed: none at or past the end being approached. */
-    private static double room(double speed, float at, float low, float high) {
+    private double room(double speed, float at, float low, float high) {
         if (Float.isNaN(at) || speed == 0) {
             return 1;
         }
         double left = speed > 0 ? high - at : at - low;
-        return Math.max(0, Math.min(1, left / BRAKE));
+        // A faster gimbal starts to brake sooner, so it still settles before the end of its travel.
+        return Math.max(0, Math.min(1, left / (BRAKE * Math.max(1, boost))));
     }
 
     private static double squared(double value) {

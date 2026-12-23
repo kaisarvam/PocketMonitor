@@ -15,6 +15,7 @@ import android.widget.TextView;
 
 import com.pocketmonitor.app.Icons;
 import com.pocketmonitor.app.R;
+import com.pocketmonitor.app.Screen;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -80,26 +81,27 @@ public final class MoveGuide {
         screen.setBackgroundColor(0xFF0D0E12);
         screen.setClickable(true); // nothing behind it can be touched
         screen.setVisibility(View.GONE);
+        screen.setTag("ownCutout");
 
         LinearLayout column = box(LinearLayout.VERTICAL);
-        column.setPadding(dp(20), dp(12), dp(20), dp(16));
+        column.setPadding(dp(phone() ? 10 : 20), dp(phone() ? 6 : 12), dp(phone() ? 10 : 20), dp(phone() ? 8 : 16));
         screen.addView(column, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout header = box(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading = label("", 22, 0xFFFFFFFF);
+        TextView heading = label("", phone() ? 17 : 22, 0xFFFFFFFF);
         Icons.set(heading, R.drawable.ic_moves, "Special moves \u00b7 " + Moves.ALL.length + " tutorials");
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(button("Close", R.drawable.ic_close, v -> close()), new LinearLayout.LayoutParams(-2, dp(44)));
+        header.addView(button("Close", R.drawable.ic_close, v -> close()), new LinearLayout.LayoutParams(-2, dp(phone() ? 34 : 44)));
         column.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout body = box(LinearLayout.HORIZONTAL);
-        column.addView(body, margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 10, 0, 0));
+        column.addView(body, margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, phone() ? 4 : 10, 0, 0));
 
         LinearLayout list = box(LinearLayout.VERTICAL);
         names = new ScrollView(activity);
         names.addView(list);
-        body.addView(names, new LinearLayout.LayoutParams(dp(230), -1));
+        body.addView(names, new LinearLayout.LayoutParams(dp(phone() ? 200 : 230), -1));
         String category = "";
         for (int i = 0; i < Moves.ALL.length; i++) {
             Move choice = Moves.ALL[i];
@@ -115,7 +117,7 @@ public final class MoveGuide {
             item.setMaxLines(1);
             item.setEllipsize(android.text.TextUtils.TruncateAt.END);
             items[i] = item;
-            list.addView(item, margins(new LinearLayout.LayoutParams(-1, dp(40)), 0, 0, 0, 6));
+            list.addView(item, margins(new LinearLayout.LayoutParams(-1, dp(phone() ? 34 : 40)), 0, 0, 0, phone() ? 3 : 6));
         }
 
         LinearLayout middle = box(LinearLayout.VERTICAL);
@@ -127,7 +129,7 @@ public final class MoveGuide {
         appTab = button("In the app", R.drawable.ic_monitor, v -> show(true));
         for (Button tab : new Button[] {shotTab, appTab}) {
             tab.setBackgroundResource(R.drawable.bg_segment);
-            tabs.addView(tab, new LinearLayout.LayoutParams(0, dp(38), 1));
+            tabs.addView(tab, new LinearLayout.LayoutParams(0, dp(phone() ? 30 : 38), 1));
         }
         middle.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
 
@@ -155,7 +157,7 @@ public final class MoveGuide {
         LinearLayout right = box(LinearLayout.VERTICAL);
         body.addView(right, margins(new LinearLayout.LayoutParams(0, -1, 1), 16, 0, 0, 0));
         LinearLayout words = box(LinearLayout.VERTICAL);
-        title = label("", 20, 0xFFFFFFFF);
+        title = label("", phone() ? 17 : 20, 0xFFFFFFFF);
         words.addView(title);
         facts = label("", 13, 0xFFFFFFFF);
         words.addView(facts, margins(new LinearLayout.LayoutParams(-1, -2), 0, 4, 0, 0));
@@ -171,9 +173,9 @@ public final class MoveGuide {
 
         LinearLayout buttons = box(LinearLayout.HORIZONTAL);
         pause = button("Pause", R.drawable.ic_pause, v -> togglePause());
-        buttons.addView(pause, new LinearLayout.LayoutParams(0, dp(46), 1));
+        buttons.addView(pause, new LinearLayout.LayoutParams(0, dp(phone() ? 36 : 46), 1));
         film = button("Use while filming", R.drawable.ic_video, v -> remind());
-        buttons.addView(film, margins(new LinearLayout.LayoutParams(0, dp(46), 1.5f), 8, 0, 0, 0));
+        buttons.addView(film, margins(new LinearLayout.LayoutParams(0, dp(phone() ? 36 : 46), 1.5f), 8, 0, 0, 0));
         right.addView(buttons, margins(new LinearLayout.LayoutParams(-1, -2), 0, 10, 0, 0));
 
         // One low strip under the top bar, clear of the zoom bar and the gimbal buttons.
@@ -204,6 +206,7 @@ public final class MoveGuide {
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         card.topMargin = dp(60);
         live.addView(reminder, card);
+        Screen.runToEdge(screen, column, names);
         int index = root.indexOfChild(below);
         root.addView(screen, index < 0 ? root.getChildCount() : index, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -395,6 +398,10 @@ public final class MoveGuide {
         SpannableString words = new SpannableString(move.steps[reminderStep].text + "\nApp: " + app);
         words.setSpan(new ForegroundColorSpan(ACCENT), move.steps[reminderStep].text.length() + 1, words.length(), 0);
         smallStep.setText(words);
+    }
+
+    private boolean phone() {
+        return activity.getResources().getConfiguration().smallestScreenWidthDp < 600;
     }
 
     private View framed(View view) {

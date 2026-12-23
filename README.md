@@ -1,8 +1,8 @@
 <div align="center">
 
-# Pocket Monitor 2.0
+# Pocket Monitor 2.1
 
-**A big-screen monitor and remote for the DJI Osmo Pocket 4 Pro, for Android.**
+**A monitor and remote for the DJI Osmo Pocket 4 Pro, for Android phones and tablets.**
 
 [![Build](https://github.com/kaisarvam/PocketMonitor/actions/workflows/build.yml/badge.svg)](https://github.com/kaisarvam/PocketMonitor/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/kaisarvam/PocketMonitor)](https://github.com/kaisarvam/PocketMonitor/releases/latest)
@@ -19,19 +19,19 @@
 Live view, camera and gimbal control, HDR and Super Resolution photos, 60 filming tutorials, a gallery,
 a photo editor and colour grading with LUTs. Written in plain Java.
 
-*Screenshots show the real app with demo values; a flat colour stands in for the camera picture.*
+*Screenshots are from a phone (Galaxy S24 Ultra), with demo values; flat colours stand in for the camera picture and photos.*
 
 > This is an independent project. It is not affiliated with or endorsed by DJI.
 
-## New in 2.0
+## New in 2.1
 
-- **A redesigned interface:** a mode bar along the bottom, photo types above the picture, settings in side
-  panels, and icons with labels.
-- **60 special move tutorials**, each animated, with a walkthrough of which buttons to press.
-- **Offline mode:** tutorials, app guides and saved files work without a camera.
-- **Manual Super Resolution (Beta):** the gimbal takes a grid of photos and they are joined into one wider picture.
-- **Better metering:** photo modes set exposure themselves and lock it only after you tap Start.
-- **Full-detail viewing:** magnified photos show every pixel of the file, edited or not.
+- **Made for phones too:** a compact layout that uses the whole display, including beside the camera cut-out.
+- **Joystick top speed:** choose how fast the gimbal turns with the stick pushed to its edge.
+- **A bigger battery badge**, with a separate charging mark.
+- **Fixed:** controls staying hidden after closing a panel, and missing face boxes on wide phones.
+
+Everything from 2.0 is here: the redesigned interface, 60 special move tutorials, offline mode, Manual Super
+Resolution (Beta) and full-detail viewing.
 
 ## The screen
 
@@ -50,12 +50,19 @@ a photo editor and colour grading with LUTs. Written in plain Java.
 | Gimbal | Tracking and focus | Audio |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/gimbal.jpg" alt="Gimbal panel"> | <img src="docs/screenshots/tracking.jpg" alt="Tracking panel"> | <img src="docs/screenshots/audio.jpg" alt="Audio panel"> |
-| Recenter, follow modes, speed, selfie flip | Subject and face tracking, focus mode | Channels, wind reduction, direction, vocal boost |
+| Joystick top speed, recenter, follow modes, selfie flip | Subject and face tracking, focus mode | Channels, wind reduction, direction, vocal boost |
 
 | Photo settings | Monitor aids | LUT preview |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/photo-settings.jpg" alt="Photo settings"> | <img src="docs/screenshots/monitor.jpg" alt="Monitor aids"> | <img src="docs/screenshots/lut.jpg" alt="LUT preview"> |
 | Aspect ratio, file type, timer | Grid, level, histogram, zebra, peaking, false colour | Built-in looks and your own `.cube` files |
+
+## Gallery and editor
+
+| Saved files | Photo editor |
+| :---: | :---: |
+| <img src="docs/screenshots/gallery.jpg" alt="Gallery"> | <img src="docs/screenshots/editor.jpg" alt="Photo editor"> |
+| Browse, filter, select, share and delete | Tune, curves, crop, heal, brush, portrait and looks |
 
 ## Learn to shoot
 
@@ -63,6 +70,8 @@ a photo editor and colour grading with LUTs. Written in plain Java.
 | :---: | :---: |
 | <img src="docs/screenshots/tutorial.jpg" alt="Special move tutorial"> | <img src="docs/screenshots/guides.jpg" alt="App guides"> |
 | What the camera sees, where you walk, and each step | Short animations for every mode and setting |
+
+<img src="docs/screenshots/walkthrough.jpg" alt="Which buttons to press" width="70%">
 
 The tutorials only teach: they never move or zoom the camera.
 
@@ -114,8 +123,8 @@ On Windows use `.\gradlew.bat`. The APK is written to `app/build/outputs/apk/deb
 
 ## Known limitations
 
-- Tested with one camera (Osmo Pocket 4 Pro) and one tablet (Xiaomi Mi Pad 6).
-- Laid out for tablets; phone screens have not been checked.
+- Tested with one camera (Osmo Pocket 4 Pro), one tablet (Xiaomi Mi Pad 6) and one phone (Galaxy S24 Ultra).
+- The camera picture is 16:9, so wider screens show black at its sides.
 - Manual HDR and Super Resolution need a tripod and a still scene. HDR has not been retested since the latest
   exposure change.
 - Super Resolution can leave a faint double edge where photos meet; the source photos are kept when a join

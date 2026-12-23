@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live view placement: phones. -->
+<resources>
+    <dimen name="stick_size">140dp</dimen>
+    <dimen name="stick_bottom">10dp</dimen>
+    <dimen name="stick_end">12dp</dimen>
+    <dimen name="zoom_stick_start">82dp</dimen>
+    <dimen name="rail_start">8dp</dimen>
+    <dimen name="rail_top">56dp</dimen>
+    <dimen name="rail_bottom">8dp</dimen>
+    <dimen name="gauges_width">170dp</dimen>
+    <dimen name="gauges_start">82dp</dimen>
+    <dimen name="gauges_bottom">164dp</dimen>
+    <dimen name="float_end">12dp</dimen>
+    <dimen name="float_bottom">170dp</dimen>
+    <dimen name="path_start">250dp</dimen>
+    <dimen name="path_top">60dp</dimen>
+    <dimen name="centre_start">232dp</dimen>
+    <dimen name="centre_end">162dp</dimen>
+    <dimen name="record_end">28dp</dimen>
+    <dimen name="record_bottom">170dp</dimen>
+</resources>

@@ -222,8 +222,16 @@ final class CameraControls {
     static void dismissPanel() {
         android.app.Dialog old = openPanel;
         openPanel = null;
-        if (old != null && old.isShowing()) {
+        if (old == null) {
+            return;
+        }
+        if (old.isShowing()) {
             old.dismiss();
+        }
+        // The dialog's own listener no longer sees itself as the open one, so the controls the panel
+        // hid are brought back from here.
+        if (panelWatcher != null) {
+            panelWatcher.accept(false);
         }
     }
 
@@ -309,7 +317,8 @@ final class CameraControls {
         }
         dialog.show();
         if (window != null) {
-            window.setLayout(Math.min((int) (360 * m.density), m.widthPixels * 2 / 5),
+            boolean phone = context.getResources().getConfiguration().smallestScreenWidthDp < 600;
+            window.setLayout(Math.min((int) ((phone ? 340 : 360) * m.density), m.widthPixels * 2 / 5),
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT);
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         }
@@ -847,6 +856,67 @@ final class CameraControls {
     private static int gimbalFollow = -1;
     private static int gimbalSpeed = -1;
 
+    private static final String GIMBAL_PREFS = "gimbal";
+    private static final String STICK_SPEED = "stickTopSpeed"; // percent of full
+
+    /** The fastest this app's joystick turns the gimbal, in percent of full speed. */
+    static int stickSpeed(Context context) {
+        return context.getSharedPreferences(GIMBAL_PREFS, Context.MODE_PRIVATE)
+                .getInt(STICK_SPEED, SoftStick.USUAL);
+    }
+
+    /** The joystick's speed as a number, with a step down, a step up and the way back to the usual. */
+    private void stickSpeedControl(LinearLayout box, Runnable[] fill) {
+        int speed = stickSpeed(context);
+        TextView name = new TextView(context);
+        name.setTextSize(13);
+        name.setTextColor(context.getColor(R.color.muted));
+        Icons.set(name, Icons.named("Speed"), "Joystick top speed");
+        name.setPadding(0, dp(16), 0, dp(8));
+        box.addView(name);
+
+        LinearLayout bar = new LinearLayout(context);
+        bar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bar.setBackgroundResource(R.drawable.bg_card);
+        bar.setPadding(dp(3), dp(3), dp(3), dp(3));
+        TextView value = new TextView(context);
+        value.setText(speed + "%");
+        value.setContentDescription("Joystick top speed " + speed + " percent");
+        value.setTextColor(context.getColor(R.color.text));
+        value.setTextSize(24);
+        value.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        value.setGravity(android.view.Gravity.CENTER);
+        bar.addView(step("−", "Slower", speed, -1, fill), new LinearLayout.LayoutParams(dp(64), dp(48)));
+        bar.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(step("+", "Faster", speed, 1, fill), new LinearLayout.LayoutParams(dp(64), dp(48)));
+        box.addView(bar);
+
+        boolean usual = speed == SoftStick.USUAL;
+        TextView reset = option(usual ? "Default" : "Reset to " + SoftStick.USUAL + "%", false,
+                R.drawable.bg_option, v -> setStickSpeed(SoftStick.USUAL, fill));
+        reset.setEnabled(!usual);
+        reset.setAlpha(usual ? 0.45f : 1f);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(40));
+        size.topMargin = dp(8);
+        box.addView(reset, size);
+        note(box, "Push the stick a little to turn slowly, to the edge for the top speed.");
+    }
+
+    private TextView step(String sign, String description, int speed, int by, Runnable[] fill) {
+        TextView button = option(sign, false, R.drawable.bg_option, v -> setStickSpeed(SoftStick.next(speed, by), fill));
+        button.setTextSize(24);
+        button.setContentDescription(description);
+        boolean possible = SoftStick.next(speed, by) != speed;
+        button.setEnabled(possible);
+        button.setAlpha(possible ? 1f : 0.35f);
+        return button;
+    }
+
+    private void setStickSpeed(int percent, Runnable[] fill) {
+        context.getSharedPreferences(GIMBAL_PREFS, Context.MODE_PRIVATE).edit().putInt(STICK_SPEED, percent).apply();
+        fill[0].run();
+    }
+
     private void openGimbal() {
         LinearLayout box = panelBox("Gimbal");
         Runnable[] fill = new Runnable[1];
@@ -854,6 +924,7 @@ final class CameraControls {
             box.removeViews(1, box.getChildCount() - 1);
             String[] names = CameraSettings.GIMBAL_ACTIONS;
             row(box, "Move", new int[] {0, 1}, -1, v -> names[v], this::gimbal);
+            stickSpeedControl(box, fill);
             row(box, "Follow mode", new int[] {2, 3, 4, 5}, gimbalFollow, v -> names[v], v -> {
                 gimbalFollow = v;
                 gimbal(v);

@@ -40,4 +40,10 @@ public class SoftStickTest {
         }
         assertTrue(stick.x < -0.35 && stick.y < -0.35);
     }
+
+    @Test public void speedStepsStopAtBothEnds() {
+        org.junit.Assert.assertEquals(30, SoftStick.next(SoftStick.USUAL, 1));
+        org.junit.Assert.assertEquals(SoftStick.LEAST, SoftStick.next(SoftStick.LEAST, -1));
+        org.junit.Assert.assertEquals(SoftStick.MOST, SoftStick.next(SoftStick.MOST, 1));
+    }
 }

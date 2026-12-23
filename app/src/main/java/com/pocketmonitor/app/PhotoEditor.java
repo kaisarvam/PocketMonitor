@@ -161,7 +161,7 @@ final class PhotoEditor {
 
         settings = new LinearLayout(context);
         settings.setOrientation(LinearLayout.VERTICAL);
-        panel.addView(settings, new LinearLayout.LayoutParams(-1, dp(92)));
+        panel.addView(settings, new LinearLayout.LayoutParams(-1, dp(phone() ? 76 : 92)));
 
         tools = new LinearLayout(context);
         HorizontalScrollView strip = new HorizontalScrollView(context);
@@ -242,8 +242,8 @@ final class PhotoEditor {
             button.setCompoundDrawablePadding(dp(2));
             button.setMinWidth(dp(56));
             button.setMinimumWidth(dp(56));
-            button.setPadding(dp(9), dp(6), dp(9), dp(4));
-            button.getLayoutParams().height = dp(56);
+            button.setPadding(dp(9), dp(phone() ? 3 : 6), dp(9), dp(phone() ? 2 : 4));
+            button.getLayoutParams().height = dp(phone() ? 46 : 56);
             button.setActivated(i == tool);
             button.setOnClickListener(v -> {
                 if (which == LOOKS) {
@@ -264,7 +264,7 @@ final class PhotoEditor {
         PhotoFix fix = host.fix();
         // The curve graph needs more height than a slider.
         android.view.ViewGroup.LayoutParams room = settings.getLayoutParams();
-        int height = dp(tool == CURVES ? 188 : 92);
+        int height = dp(tool == CURVES ? 188 : phone() ? 76 : 92);
         if (room.height != height) {
             room.height = height;
             settings.setLayoutParams(room);
@@ -679,6 +679,10 @@ final class PhotoEditor {
             button.setOnClickListener(v -> tap.run());
         }
         return button;
+    }
+
+    private boolean phone() {
+        return context.getResources().getConfiguration().smallestScreenWidthDp < 600;
     }
 
     private int dp(int value) {
