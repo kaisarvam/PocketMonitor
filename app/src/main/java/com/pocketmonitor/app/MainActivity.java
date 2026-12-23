@@ -147,8 +147,11 @@ public class MainActivity extends Activity
         record.setOnClickListener(v -> {
             if (datalink != null) {
                 // The button follows the camera's state; in the photo modes it is the shutter.
-                datalink.send(CameraSettings.isPhoto(shootingMode)
-                        ? CameraSettings.takePhoto() : Datalink.record(!recording));
+                if (CameraSettings.isPhoto(shootingMode)) {
+                    shoot();
+                } else {
+                    datalink.send(Datalink.record(!recording));
+                }
             }
         });
         paths = new PathFollower(command -> {
@@ -170,7 +173,7 @@ public class MainActivity extends Activity
             findViewById(R.id.rail).setVisibility(paths.isOpen() ? View.GONE : View.VISIBLE);
         });
         View gallerySheet = findViewById(R.id.gallery);
-        moves = new com.pocketmonitor.app.moves.MoveGuide(this, (android.view.ViewGroup) gallerySheet.getParent(),
+        moves = new com.pocketmonitor.app.moves.MoveGuide(this, (android.view.ViewGroup) findViewById(R.id.live),
                 gallerySheet, moveCamera());
         findViewById(R.id.lookFront).setOnClickListener(v -> centerGimbal(false));
         findViewById(R.id.lookBack).setOnClickListener(v -> centerGimbal(true));
@@ -225,11 +228,42 @@ public class MainActivity extends Activity
             }
 
             @Override public Network network() {
-                return cameraNetwork;
+                return datalink != null ? cameraNetwork : null;
             }
         });
+        hdr = new HdrCapture(this, new HdrCapture.Host() {
+            @Override public void send(com.pocketmonitor.app.protocol.DumlFrame frame) {
+                if (datalink != null) {
+                    datalink.send(frame);
+                }
+            }
+
+            @Override public CameraStatus status() {
+                return reported;
+            }
+
+            @Override public android.net.Network network() {
+                return datalink != null ? cameraNetwork : null;
+            }
+
+            @Override public void browsing(boolean on) {
+                if (datalink != null) {
+                    datalink.setBrowsing(on);
+                }
+            }
+
+            @Override public void show(String text, boolean cancellable) {
+                showHdr(text, cancellable);
+            }
+
+            @Override public void look(java.util.function.Consumer<int[]> pixels) {
+                readLiveView(pixels);
+            }
+        });
+        // The files kept on this device need no camera.
+        findViewById(R.id.savedFiles).setOnClickListener(v -> gallery.openSaved());
         findViewById(R.id.openGallery).setOnClickListener(v -> {
-            if (datalink != null && !recording) {
+            if (datalink != null && !recording && !hdr.busy()) {
                 CameraControls.dismissPanel();
                 gallery.open();
             }
@@ -417,6 +451,9 @@ public class MainActivity extends Activity
         if (moves != null) {
             moves.interrupt();
         }
+        if (hdr != null) {
+            hdr.cancel();
+        }
         ble.stopScan();
     }
 
@@ -525,6 +562,9 @@ public class MainActivity extends Activity
         }
         ble.stopScan();
         ble.release();
+        if (hdr != null) {
+            hdr.reset();
+        }
         closeDatalink();
         wifi.leave();
         recording = false;
@@ -728,7 +768,11 @@ public class MainActivity extends Activity
     }
 
     @Override public void onMedia(DumlFrame frame) {
-        gallery.onFrame(frame);
+        if (hdr.listing()) {
+            hdr.onFrame(frame);
+        } else {
+            gallery.onFrame(frame);
+        }
     }
 
     @Override public void onRefused(int command, int result) {
@@ -907,12 +951,140 @@ public class MainActivity extends Activity
         trackPanel.update(camera);
         modes.show(camera.shootingMode, camera.shootingMode >= 0 && !camera.recording);
         shootingMode = camera.shootingMode;
+        showVideoTools(!CameraSettings.isPhoto(shootingMode));
         record.setSelected(CameraSettings.isPhoto(shootingMode));
         record.setActivated(recording);
         record.setContentDescription(CameraSettings.isPhoto(shootingMode) ? "Take photo"
                 : recording ? "Stop recording" : "Record");
         reported = camera;
         showInfo();
+    }
+
+    private boolean videoTools = true;
+
+    /** LUT preview, drawn paths and special moves are for filming: they step aside for still photos. */
+    private void showVideoTools(boolean filming) {
+        if (filming == videoTools) {
+            return;
+        }
+        videoTools = filming;
+        if (!filming) {
+            CameraControls.dismissPanel();
+            moves.closeReminder();
+            if (paths.isOpen()) {
+                findViewById(R.id.drawPath).performClick();
+            }
+            paths.halt();
+        }
+        // Unseen rather than removed: the Center buttons beside them must not drop onto the joystick.
+        int column = filming ? View.VISIBLE : View.INVISIBLE;
+        findViewById(R.id.drawPath).setVisibility(column);
+        findViewById(R.id.specialMoves).setVisibility(column);
+        if (lutChip != null) {
+            lutChip.setVisibility(filming ? View.VISIBLE : View.GONE);
+        }
+        if (lutPanel != null) {
+            lutPanel.suspend(!filming);
+        }
+    }
+
+    /** HDR needs a camera that does not move between shots, so it says so before it starts. */
+    private void confirmHdr(int shots) {
+        CameraControls.present(new android.app.AlertDialog.Builder(this)
+                .setTitle("Set the camera on a tripod")
+                .setMessage("1.  Put the camera on a tripod or a firm, flat surface.\n"
+                        + "2.  Don't touch or move it until the picture is saved.\n"
+                        + "3.  Ask people to stay still; anything moving can blur.\n\n"
+                        + "Manual HDR takes " + shots + " photos " + (HdrCapture.custom(this)
+                        ? "with your ISO and shutter for each shot."
+                        : "at ISO " + CameraSettings.isoLabel(HdrCapture.iso(this)) + ", changing only the shutter."))
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Camera is steady · Start", (dialog, which) -> {
+                    if (hdr != null && !hdr.busy()) {
+                        hdr.start(shots);
+                    }
+                }));
+    }
+
+    /** The shutter in the photo modes; while the camera is counting down, a tap cancels. */
+    private void shoot() {
+        if (hdr.busy()) {
+            return;
+        }
+        int bracket = reported == null ? 0 : HdrCapture.active(this, reported.photoSize);
+        if (bracket > 0 && CameraSettings.isStillPhoto(shootingMode) && reported.photoCountdown == 0) {
+            confirmHdr(bracket);
+            return;
+        }
+        if (reported != null && reported.photoCountdown > 0) {
+            datalink.send(CameraSettings.cancelPhoto());
+            return;
+        }
+        datalink.send(CameraSettings.takePhoto(CameraSettings.isStillPhoto(shootingMode)
+                && reported != null && reported.photoSize == CameraSettings.PHOTO_SUPER));
+    }
+
+    private HdrCapture hdr;
+    private android.widget.LinearLayout hdrBar;
+
+    /** HDR progress, below the top bar, with a way to stop it. */
+    /** A small copy of the live picture, for measuring the light. */
+    private void readLiveView(java.util.function.Consumer<int[]> then) {
+        if (surface == null || !surface.getHolder().getSurface().isValid()) {
+            then.accept(null);
+            return;
+        }
+        android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(320, 180,
+                android.graphics.Bitmap.Config.ARGB_8888);
+        try {
+            android.view.PixelCopy.request(surface, frame, result -> {
+                int[] pixels = null;
+                if (result == android.view.PixelCopy.SUCCESS) {
+                    pixels = new int[frame.getWidth() * frame.getHeight()];
+                    frame.getPixels(pixels, 0, frame.getWidth(), 0, 0, frame.getWidth(), frame.getHeight());
+                }
+                then.accept(pixels);
+            }, new android.os.Handler(android.os.Looper.getMainLooper()));
+        } catch (IllegalArgumentException surfaceGone) {
+            then.accept(null);
+        }
+    }
+
+    private void showHdr(String text, boolean cancellable) {
+        if (text == null) {
+            if (hdrBar != null) {
+                hdrBar.setVisibility(View.GONE);
+            }
+            return;
+        }
+        if (hdrBar == null) {
+            float density = getResources().getDisplayMetrics().density;
+            hdrBar = new android.widget.LinearLayout(this);
+            hdrBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            hdrBar.setBackgroundResource(R.drawable.bg_sheet);
+            hdrBar.setPadding((int) (16 * density), (int) (6 * density), (int) (8 * density), (int) (6 * density));
+            android.widget.TextView label = new android.widget.TextView(this);
+            label.setTextColor(0xFFFFFFFF);
+            label.setTextSize(15);
+            label.setMinHeight((int) (40 * density));
+            label.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            hdrBar.addView(label);
+            android.widget.Button cancel = new android.widget.Button(this, null, 0, R.style.Chip);
+            cancel.setText("Cancel");
+            cancel.setOnClickListener(v -> hdr.cancel());
+            android.widget.LinearLayout.LayoutParams place =
+                    new android.widget.LinearLayout.LayoutParams(-2, (int) (40 * density));
+            place.setMarginStart((int) (12 * density));
+            hdrBar.addView(cancel, place);
+            android.widget.FrameLayout.LayoutParams top = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                    android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+            top.topMargin = (int) (72 * density);
+            ((android.widget.FrameLayout) findViewById(R.id.live)).addView(hdrBar, top);
+        }
+        ((android.widget.TextView) hdrBar.getChildAt(0)).setText(text);
+        hdrBar.getChildAt(1).setVisibility(cancellable ? View.VISIBLE : View.GONE);
+        hdrBar.setVisibility(View.VISIBLE);
+        hdrBar.bringToFront();
     }
 
     /** The camera's last report, kept so the status line can be redrawn when the LUT changes. */
@@ -934,6 +1106,9 @@ public class MainActivity extends Activity
             line.append("ISO ").append(CameraSettings.isoLabel(camera.isoIndex)).append("   ");
         } else if (camera.iso > 0) {
             line.append("ISO ").append(camera.iso).append("   ");
+        }
+        if (camera.photoCountdown > 0 && CameraSettings.isPhoto(camera.shootingMode)) {
+            line.append("Timer ").append(camera.photoCountdown).append(" s   ");
         }
         if (camera.shutter > 0) {
             line.append("1/").append(camera.shutter).append("   ");

@@ -41,6 +41,16 @@ public final class CameraStatus {
     public int shootingMode = -1;
     /** Lens position; 217 per 1× of zoom. */
     public int zoomLens = -1;
+    /** Photo settings as the camera reports them, and what it offers; -1 and empty until it does. */
+    public int photoSize = -1;
+    public int photoRatio = -1;
+    public int photoStorage = -1;
+    /** The set countdown in milliseconds, and the seconds left of one that is running. */
+    public int photoTimer;
+    public int photoCountdown;
+    /** Each entry is {@code size << 8 | ratio}. */
+    public int[] photoSizeChoices = {};
+    public int[] photoStorageChoices = {};
 
     /** What the camera says it accepts right now. */
     public int[] isoChoices = {};
@@ -152,6 +162,36 @@ public final class CameraStatus {
                 // 01/B1 single, 02/B2 continuous
                 if (v.length > 0 && ((v[0] & 0x0F) == 1 || (v[0] & 0x0F) == 2)) {
                     focusMode = v[0] & 0x0F;
+                }
+                break;
+            case "cam_photo_param":
+                // size, ratio, -, file type, -, -, -, timer seconds16, timer millis16, seconds left, -.
+                // All zero outside the photo modes.
+                if (v.length >= 12 && v[1] != 0) {
+                    photoSize = v[0] & 0xFF;
+                    photoRatio = v[1] & 0xFF;
+                    photoStorage = v[3] & 0xFF;
+                    photoTimer = Datalink.u16(v, 7) * 1000 + Datalink.u16(v, 9);
+                    photoCountdown = v[11] & 0xFF;
+                }
+                break;
+            case "camcap_photo_size":
+                // 01 len16, count, then four bytes each: size, ratio, 0, 0.
+                if (v.length >= 4 && v[0] == 1 && v.length >= 4 + 4 * (v[3] & 0xFF)) {
+                    int[] sizes = new int[v[3] & 0xFF];
+                    for (int i = 0; i < sizes.length; i++) {
+                        sizes[i] = (v[4 + 4 * i] & 0xFF) << 8 | v[5 + 4 * i] & 0xFF;
+                    }
+                    photoSizeChoices = sizes;
+                }
+                break;
+            case "camcap_photo_storage_format":
+                if (v.length >= 4 && v[0] == 1 && v.length >= 4 + (v[3] & 0xFF)) {
+                    int[] kinds = new int[v[3] & 0xFF];
+                    for (int i = 0; i < kinds.length; i++) {
+                        kinds[i] = v[4 + i] & 0xFF;
+                    }
+                    photoStorageChoices = kinds;
                 }
                 break;
             case "camcap_color_mode":
@@ -316,6 +356,13 @@ public final class CameraStatus {
         c.shootingMode = shootingMode;
         c.zoomLens = zoomLens;
         c.colorChoices = colorChoices;
+        c.photoSize = photoSize;
+        c.photoRatio = photoRatio;
+        c.photoStorage = photoStorage;
+        c.photoTimer = photoTimer;
+        c.photoCountdown = photoCountdown;
+        c.photoSizeChoices = photoSizeChoices;
+        c.photoStorageChoices = photoStorageChoices;
         c.glamour = glamour;
         c.audioDsp = audioDsp;
         c.isoChoices = isoChoices; // arrays are replaced, never modified
@@ -337,6 +384,10 @@ public final class CameraStatus {
                 && Float.compare(roll, o.roll) == 0
                 && subjectPriority == o.subjectPriority && selfieFlip == o.selfieFlip && zoomLens == o.zoomLens
                 && Arrays.equals(colorChoices, o.colorChoices)
+                && photoSize == o.photoSize && photoRatio == o.photoRatio && photoStorage == o.photoStorage
+                && photoTimer == o.photoTimer && photoCountdown == o.photoCountdown
+                && Arrays.equals(photoSizeChoices, o.photoSizeChoices)
+                && Arrays.equals(photoStorageChoices, o.photoStorageChoices)
                 && Arrays.equals(glamour, o.glamour)
                 && Arrays.equals(audioDsp, o.audioDsp)
                 && Arrays.equals(isoChoices, o.isoChoices)

@@ -33,7 +33,7 @@ public class DatalinkTest {
     @Test public void subscriptionSizesMatchCaptures() {
         assertEquals(29, Datalink.subscriptionPayload("camcap_fov", 0x69DF).length);
         assertEquals(38, Datalink.subscriptionPayload("camcap_video_format", 0x69DF).length);
-        assertEquals(20, Datalink.registration().size());
+        assertEquals(22, Datalink.registration().size());
     }
 
     @Test public void findsFramesInsideADatagram() {

@@ -73,9 +73,13 @@ final class Gallery {
     private final Button exportButton;
     private final ClipEdits edits;
     private ClipEdits.Edit copied;
-    private boolean rawPhoto;
     private Bitmap photoOriginal;
     private Bitmap photoSmall;
+    /** The photo as loaded, before any turning or cropping. */
+    private Bitmap photoDecoded;
+    private com.pocketmonitor.app.video.PhotoFix fix = new com.pocketmonitor.app.video.PhotoFix();
+    private final android.content.SharedPreferences fixes;
+    private final PhotoEditor editor;
     private boolean photoShowsOriginal;
     /** The colour grade shared by the preview, Save with LUT and photos. Neutral means no grade. */
     private final com.pocketmonitor.app.video.GradeStack grade = new com.pocketmonitor.app.video.GradeStack();
@@ -92,6 +96,10 @@ final class Gallery {
     // Thumbnails and the opened file have their own threads, so neither waits for the other.
     private final ExecutorService thumbWork = Executors.newFixedThreadPool(2);
     private final ExecutorService previewWork = Executors.newSingleThreadExecutor();
+    private final ExecutorService colourWork = Executors.newSingleThreadExecutor();
+    /** Colour modes already read off clips, and those being read. */
+    private final android.content.SharedPreferences colours;
+    private final java.util.Set<String> asked = new java.util.HashSet<>();
     private final Media.Assembler assembler = new Media.Assembler();
     private final android.util.LruCache<String, Bitmap> thumbs = new android.util.LruCache<>(150);
     private final Runnable listed = this::showList;
@@ -100,12 +108,25 @@ final class Gallery {
     private List<Media.Item> items = new ArrayList<>();
     private int filter;
     private final java.util.LinkedHashMap<String, Media.Item> selected = new java.util.LinkedHashMap<>();
+    /** Choosing files: a tap marks them instead of opening them, even while none are marked. */
+    private boolean selecting;
+    private final HdrSets hdrSets;
+    /** The files of the HDR set that is open, or null while the whole list shows. */
+    private List<String> group;
+    /** Originals already asked to be deleted since the gallery opened, so a refusal is not repeated. */
+    private final java.util.Set<String> removing = new java.util.HashSet<>();
+    private final LinearLayout groupHead;
+    private final Button makeSelected;
     private final Favorites favorites;
     private final Button favoriteButton;
     /** Files asked to be deleted, until a fresh listing shows whether they are gone. */
     private final List<Media.Item> deleting = new ArrayList<>();
     private int deleteCounter = 1;
     private boolean open;
+    /** Listing the files kept on this device, not the camera's. */
+    private boolean local;
+    /** A file was downloaded to be edited: show the edit menu once it is on screen. */
+    private boolean editWhenShown;
     private int counter = 1;
     private int attempts;
     /** Downloads that finish after the operator has moved on are dropped. */
@@ -122,6 +143,15 @@ final class Gallery {
         back = screen.findViewById(R.id.galleryBack);
         pager = screen.findViewById(R.id.galleryPager);
         count = screen.findViewById(R.id.galleryCount);
+        screen.findViewById(R.id.gallerySource).setOnClickListener(v -> {
+            if (!local) {
+                camera.send(Media.playback(false));
+                camera.browsing(false);
+                openSaved();
+            } else if (camera.network() != null) {
+                open();
+            }
+        });
         screen.findViewById(R.id.galleryPrev).setOnClickListener(v -> step(-1));
         screen.findViewById(R.id.galleryNext).setOnClickListener(v -> step(1));
         ((ZoomImageView) picture).setSwipe(next -> step(next ? 1 : -1));
@@ -129,7 +159,44 @@ final class Gallery {
         lutStore = new com.pocketmonitor.app.video.LutStore(context);
         lutExporter = new com.pocketmonitor.app.video.LutExporter(context);
         edits = new ClipEdits(context);
+        editor = new PhotoEditor(context, (android.widget.FrameLayout) screen, editorHost());
+        fixes = context.getSharedPreferences("photo_fixes", Context.MODE_PRIVATE);
+        colours = context.getSharedPreferences("clip_colours", Context.MODE_PRIVATE);
         favorites = new Favorites(context);
+        hdrSets = new HdrSets(context);
+        float scale = context.getResources().getDisplayMetrics().density;
+        groupHead = new LinearLayout(context);
+        groupHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        groupHead.setVisibility(View.GONE);
+        TextView groupTitle = new TextView(context);
+        groupTitle.setTextColor(0xFFFFFFFF);
+        groupTitle.setTextSize(15);
+        groupHead.addView(groupTitle);
+        Button make = new Button(context, null, 0, R.style.Chip);
+        make.setText("✦  Merge to HDR");
+        // The same height as the other top-bar buttons.
+        LinearLayout.LayoutParams makePlace = new LinearLayout.LayoutParams(
+                (LinearLayout.LayoutParams) screen.findViewById(R.id.selectionSave).getLayoutParams());
+        makePlace.setMarginStart((int) (12 * scale));
+        make.setLayoutParams(makePlace);
+        make.setOnClickListener(v -> makeHdr(members(group)));
+        groupHead.addView(make);
+        android.widget.FrameLayout.LayoutParams head = new android.widget.FrameLayout.LayoutParams(-2,
+                -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+        head.topMargin = (int) (16 * scale);
+        ((android.widget.FrameLayout) screen).addView(groupHead, head);
+        // Any few photos can be merged, such as shots taken before sets were remembered.
+        makeSelected = new Button(context, null, 0, R.style.Chip);
+        makeSelected.setText("✦  Merge to HDR");
+        // Exactly the size and spacing of the buttons it joins.
+        makeSelected.setLayoutParams(new LinearLayout.LayoutParams(
+                (LinearLayout.LayoutParams) screen.findViewById(R.id.selectionSave).getLayoutParams()));
+        makeSelected.setOnClickListener(v -> {
+            List<Media.Item> chosen = new ArrayList<>(selected.values());
+            clearSelection();
+            makeHdr(chosen);
+        });
+        ((LinearLayout) screen.findViewById(R.id.gallerySelection)).addView(makeSelected, 0);
         favoriteButton = screen.findViewById(R.id.galleryFavorite);
         favoriteButton.setOnClickListener(v -> {
             if (previewing != null) {
@@ -159,7 +226,10 @@ final class Gallery {
         back.setOnClickListener(v -> back());
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((parent, view, position, id) -> {
-            if (selected.isEmpty()) {
+            if (!selecting && group == null && set(items.get(position)) != null) {
+                group = hdrSets.of(items.get(position).name());
+                applyFilter();
+            } else if (!selecting) {
                 preview(items.get(position));
             } else {
                 select(items.get(position));
@@ -179,11 +249,30 @@ final class Gallery {
         }
         screen.findViewById(R.id.selectionSave).setOnClickListener(v -> {
             for (Media.Item item : selected.values()) {
-                Transfers.add(context, downloadJob(item, false));
+                if (!item.saved) {
+                    Transfers.add(context, downloadJob(item, false));
+                }
             }
             clearSelection();
         });
-        screen.findViewById(R.id.selectionCancel).setOnClickListener(v -> clearSelection());
+        screen.findViewById(R.id.gallerySelect).setOnClickListener(v -> {
+            selecting = true;
+            showSelection();
+            adapter.notifyDataSetChanged();
+        });
+        screen.findViewById(R.id.selectionAll).setOnClickListener(v -> {
+            if (allSelected()) {
+                selected.clear();
+            } else {
+                for (Media.Item item : items) {
+                    for (Media.Item file : behind(item)) {
+                        selected.put(file.path, file);
+                    }
+                }
+            }
+            showSelection();
+            adapter.notifyDataSetChanged();
+        });
         screen.findViewById(R.id.transferCancel).setOnClickListener(v -> Transfers.cancel());
         compareButton = screen.findViewById(R.id.galleryCompare);
         compareModeButton = screen.findViewById(R.id.galleryCompareMode);
@@ -198,7 +287,7 @@ final class Gallery {
             applyCompare();
         });
         editButton = screen.findViewById(R.id.galleryEdit);
-        editButton.setOnClickListener(v -> editMenu());
+        editButton.setOnClickListener(v -> editTapped());
         exportButton = screen.findViewById(R.id.galleryExport);
         exportButton.setOnClickListener(v -> exportMenu());
         compareButton.setOnTouchListener((v, event) -> {
@@ -224,10 +313,14 @@ final class Gallery {
 
     void open() {
         open = true;
+        local = false;
+        group = null;
+        removing.clear();
         askForNotifications();
         all = new ArrayList<>();
         items = new ArrayList<>();
         selected.clear();
+        selecting = false;
         showSelection();
         Transfers.watch(this::showTransfer);
         adapter.notifyDataSetChanged();
@@ -241,8 +334,161 @@ final class Gallery {
         main.postDelayed(this::ask, 1_000);
     }
 
+    /** The files downloaded or saved by this app. Works with no camera. */
+    void openSaved() {
+        open = true;
+        local = true;
+        group = null;
+        selected.clear();
+        selecting = false;
+        Transfers.watch(this::showTransfer);
+        screen.setVisibility(View.VISIBLE);
+        all = savedFiles(null);
+        items = new ArrayList<>(all);
+        applyFilter();
+        showGrid();
+        if (all.isEmpty()) {
+            say("Nothing saved on this device yet. Files you download or export appear here.");
+        }
+    }
+
+    /** Newest first; all of them, or the one with this name. */
+    private List<Media.Item> savedFiles(String name) {
+        List<Media.Item> found = new ArrayList<>();
+        android.net.Uri files = android.provider.MediaStore.Files.getContentUri("external");
+        String where = "(relative_path LIKE 'Pictures/PocketMonitor%' OR relative_path LIKE 'Movies/PocketMonitor%')"
+                + (name == null ? "" : " AND _display_name = ?");
+        try (android.database.Cursor c = context.getContentResolver().query(files,
+                new String[] {"_id", "_data"}, where, name == null ? null : new String[] {name},
+                "date_added DESC, _id DESC")) {
+            while (c != null && c.moveToNext()) {
+                String path = c.getString(1);
+                if (path != null && new File(path).exists()) {
+                    found.add(Media.Item.saved(path,
+                            android.content.ContentUris.withAppendedId(files, c.getLong(0)).toString()));
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "saved files not listed", e);
+        }
+        return found;
+    }
+
+    /** Editing works on the full file, so a camera file is downloaded first. */
+    private void editTapped() {
+        Media.Item item = previewing;
+        if (item == null) {
+            return;
+        }
+        if (item.saved) {
+            edit();
+            return;
+        }
+        if (!savedFiles(item.name()).isEmpty()) {
+            editSaved(item);
+            return;
+        }
+        File seen = CameraFiles.previewFile(context, item.path, item.isVideo() ? ".mp4" : isRaw(item) ? ".dng" : ".jpg");
+        CameraControls.present(new android.app.AlertDialog.Builder(context)
+                .setTitle("Download to edit")
+                .setMessage("Editing needs the full file on this device. " + label(item.name())
+                        + (seen.exists() && item.proxy == null
+                                ? " is " + (seen.length() + 500_000) / 1_000_000 + " MB." : " will be downloaded."))
+                .setPositiveButton("Download", (dialog, which) -> {
+                    Transfers.Job download = downloadJob(item, false);
+                    Transfers.add(context, new Transfers.Job() {
+                        @Override public String name() {
+                            return download.name();
+                        }
+
+                        @Override public String run(Transfers.Progress progress) throws Exception {
+                            String done = download.run(progress);
+                            main.post(() -> {
+                                if (open && previewing == item) {
+                                    editSaved(item);
+                                }
+                            });
+                            return done;
+                        }
+                    });
+                })
+                .setNegativeButton("Cancel", null));
+    }
+
+    /** Swaps the camera's copy on screen for the downloaded one and opens its edit menu. */
+    private void editSaved(Media.Item item) {
+        List<Media.Item> copy = savedFiles(item.name());
+        int at = items.indexOf(item);
+        if (copy.isEmpty() || at < 0) {
+            return;
+        }
+        items.set(at, copy.get(0));
+        preview(copy.get(0));
+        editWhenShown = true;
+    }
+
+    private void shown() {
+        if (editWhenShown) {
+            editWhenShown = false;
+            editButton.post(this::edit);
+        }
+    }
+
+    private void deleteSaved(List<Media.Item> chosen) {
+        String what = chosen.size() == 1 ? label(chosen.get(0).name()) : chosen.size() + " files";
+        CameraControls.present(new android.app.AlertDialog.Builder(context)
+                .setTitle("Delete " + what + " from this device?")
+                .setMessage("This removes the saved " + (chosen.size() == 1 ? "file" : "files")
+                        + " here. Nothing on the camera is touched.")
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    video.stopPlayback();
+                    int failed = 0;
+                    for (Media.Item item : chosen) {
+                        try {
+                            context.getContentResolver().delete(Uri.parse(item.uri), null, null);
+                        } catch (RuntimeException e) {
+                            // Saved by an earlier install: Android will not let this one remove it.
+                            Log.w(TAG, "not deleted", e);
+                            failed++;
+                        }
+                    }
+                    if (local) {
+                        openSaved();
+                    } else {
+                        selected.clear();
+                        selecting = false;
+                        addMerged();
+                        showGrid();
+                        applyFilter();
+                    }
+                    if (failed > 0) {
+                        android.widget.Toast.makeText(context, failed + " could not be deleted here. Use the"
+                                + " device's own gallery.", android.widget.Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null));
+    }
+
+    private void share(Media.Item item) {
+        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType(item.isVideo() ? "video/mp4" : isRaw(item) ? "image/x-adobe-dng" : "image/jpeg")
+                .putExtra(android.content.Intent.EXTRA_STREAM, Uri.parse(item.uri))
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        context.startActivity(android.content.Intent.createChooser(send, "Share"));
+    }
+
+    /** "45% of 17 MB", or the megabytes so far when the length is not told. */
+    private static String amount(long done, long length) {
+        return length > 0 ? done * 100 / length + "% of " + Math.max(1, length / 1_000_000) + " MB"
+                : done / 1_000_000 + " MB";
+    }
+
     /** The connection came back while the gallery was open: carry on where the operator was. */
     void reconnected() {
+        if (local) {
+            showSelection();
+            return;
+        }
         camera.browsing(true);
         camera.send(Media.playback(true));
         if (all.isEmpty()) {
@@ -270,6 +516,14 @@ final class Gallery {
     private void showTransfer(String line) {
         screen.findViewById(R.id.galleryTransfer).setVisibility(line == null ? View.GONE : View.VISIBLE);
         ((TextView) screen.findViewById(R.id.transferText)).setText(line);
+        android.widget.ProgressBar bar = screen.findViewById(R.id.transferBar);
+        java.util.regex.Matcher percent = java.util.regex.Pattern.compile("(\\d+)%")
+                .matcher(line == null ? "" : line.substring(Math.max(0, line.lastIndexOf('·'))));
+        boolean known = percent.find();
+        bar.setIndeterminate(!known);
+        if (known) {
+            bar.setProgress(Integer.parseInt(percent.group(1)));
+        }
         // The progress bar gets its own row instead of covering the thumbnails.
         ViewGroup.MarginLayoutParams place = (ViewGroup.MarginLayoutParams) grid.getLayoutParams();
         place.topMargin = Math.round((line == null ? 64 : 126) * context.getResources().getDisplayMetrics().density);
@@ -277,25 +531,169 @@ final class Gallery {
     }
 
     private void select(Media.Item item) {
-        if (selected.remove(item.path) == null) {
-            selected.put(item.path, item);
+        selecting = true;
+        // A set's tile stands for all its shots, so they are chosen, and deleted, together.
+        boolean on = !selected.containsKey(item.path);
+        for (Media.Item file : behind(item)) {
+            if (on) {
+                selected.put(file.path, file);
+            } else {
+                selected.remove(file.path);
+            }
         }
         showSelection();
         adapter.notifyDataSetChanged();
     }
 
+    private boolean allSelected() {
+        for (Media.Item item : items) {
+            if (!selected.containsKey(item.path)) {
+                return false;
+            }
+        }
+        return !items.isEmpty();
+    }
+
+    /** The listed files of a set, in the order they were taken. */
+    private List<Media.Item> members(List<String> names) {
+        List<Media.Item> found = new ArrayList<>();
+        if (names == null) {
+            return found;
+        }
+        for (String name : names) {
+            for (Media.Item item : all) {
+                if (item.name().equals(name)) {
+                    found.add(item);
+                    break;
+                }
+            }
+        }
+        return found;
+    }
+
+    /** The set this file belongs to, when at least two of its shots are listed; else null. */
+    private List<Media.Item> set(Media.Item item) {
+        List<Media.Item> found = members(hdrSets.of(item.name()));
+        return found.size() > 1 ? found : null;
+    }
+
+    /** What a tile stands for. */
+    private List<Media.Item> behind(Media.Item item) {
+        List<Media.Item> found = group == null ? set(item) : null;
+        return found != null ? found : java.util.Collections.singletonList(item);
+    }
+
+    private static boolean mergeable(List<Media.Item> shots) {
+        if (shots.size() < 2 || shots.size() > 8) {
+            return false;
+        }
+        for (Media.Item item : shots) {
+            if (isMerged(item.name()) || !item.name().toLowerCase(java.util.Locale.ROOT).endsWith(".jpg")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Downloads what is needed and merges, in the transfer queue with its progress bar. */
+    private void makeHdr(List<Media.Item> chosen) {
+        if (!mergeable(chosen)) {
+            android.widget.Toast.makeText(context, "HDR needs 2 to 8 JPEG photos of the same scene.", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        // Oldest first: that is the normal exposure, which becomes the set's picture.
+        chosen = new ArrayList<>(chosen);
+        chosen.sort(java.util.Comparator.comparing((Media.Item item) -> item.name()));
+        List<String> names = new ArrayList<>();
+        for (Media.Item item : chosen) {
+            names.add(item.name());
+        }
+        // A set already known keeps its order, with the normal exposure first.
+        List<String> known = hdrSets.of(names.get(0));
+        if (known == null || !new java.util.HashSet<>(known).equals(new java.util.HashSet<>(names))) {
+            hdrSets.add(names);
+            applyFilter();
+        }
+        Network link = camera.network();
+        android.content.Context app = context.getApplicationContext();
+        List<Media.Item> shots = new ArrayList<>(chosen);
+        Transfers.add(context, new Transfers.Job() {
+            @Override public String name() {
+                return "HDR photo";
+            }
+
+            @Override public String run(Transfers.Progress progress) throws Exception {
+                String saved = HdrCapture.make(app, link, shots, progress::cancelled, progress::report);
+                // Only now that the merged picture is saved do the originals go.
+                main.post(() -> {
+                    if (!shots.get(0).saved) {
+                        hdrSets.markRemove(names);
+                        if (open && !local) {
+                            addMerged();
+                            applyFilter();
+                        }
+                        removeMerged();
+                        return;
+                    }
+                    for (Media.Item item : shots) {
+                        try {
+                            app.getContentResolver().delete(Uri.parse(item.uri), null, null);
+                        } catch (RuntimeException e) {
+                            Log.w(TAG, "original not deleted", e);
+                        }
+                    }
+                    if (open && local) {
+                        openSaved();
+                    }
+                });
+                return "Saved " + saved + " to Pictures/PocketMonitor";
+            }
+        });
+    }
+
     private void clearSelection() {
+        selecting = false;
         selected.clear();
         showSelection();
         adapter.notifyDataSetChanged();
     }
 
     private void showSelection() {
-        screen.findViewById(R.id.gallerySelection).setVisibility(selected.isEmpty() ? View.GONE : View.VISIBLE);
-        ((Button) screen.findViewById(R.id.selectionSave)).setText("⬇  Download " + selected.size());
-        // The selection buttons take the top row, so the filters step aside.
+        boolean choosing = selecting && previewing == null;
+        screen.findViewById(R.id.gallerySelection).setVisibility(choosing ? View.VISIBLE : View.GONE);
+        screen.findViewById(R.id.selectionHead).setVisibility(choosing ? View.VISIBLE : View.GONE);
+        // The count and "Select all" take the filters' place while choosing.
         screen.findViewById(R.id.galleryFilters).setVisibility(
-                selected.isEmpty() && previewing == null ? View.VISIBLE : View.GONE);
+                !selecting && previewing == null && group == null ? View.VISIBLE : View.GONE);
+        boolean inSet = group != null && !selecting && previewing == null;
+        groupHead.setVisibility(inSet ? View.VISIBLE : View.GONE);
+        if (inSet) {
+            ((TextView) groupHead.getChildAt(0)).setText("HDR set · " + items.size() + " shots");
+        }
+        screen.findViewById(R.id.gallerySelect).setVisibility(
+                !selecting && previewing == null && !items.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean connected = camera.network() != null;
+        if (previewing == null) {
+            back.setText(selecting ? "✕  Cancel" : group != null ? "‹  All files" : connected ? "Live view" : "Back");
+        }
+        Button source = screen.findViewById(R.id.gallerySource);
+        source.setText(!local ? "Camera  ⇄" : connected ? "On device  ⇄" : "On device");
+        source.setVisibility(!selecting && previewing == null && group == null ? View.VISIBLE : View.GONE);
+        makeSelected.setVisibility(mergeable(new ArrayList<>(selected.values())) ? View.VISIBLE : View.GONE);
+        // What is already here needs no download.
+        screen.findViewById(R.id.selectionSave).setVisibility(local ? View.GONE : View.VISIBLE);
+        int shown = 0;
+        for (Media.Item item : items) {
+            shown += behind(item).size();
+        }
+        ((TextView) screen.findViewById(R.id.selectionCount)).setText(selected.size() + " of " + shown + " selected");
+        ((Button) screen.findViewById(R.id.selectionAll)).setText(allSelected() ? "Deselect all" : "Select all");
+        for (int id : new int[] {R.id.selectionSave, R.id.selectionFavorite, R.id.selectionDelete}) {
+            View action = screen.findViewById(id);
+            action.setEnabled(!selected.isEmpty());
+            action.setAlpha(selected.isEmpty() ? 0.4f : 1f);
+        }
+        ((Button) screen.findViewById(R.id.selectionSave)).setText("⬇  Download");
     }
 
     private void applyFilter() {
@@ -306,12 +704,42 @@ final class Gallery {
                 items.add(item);
             }
         }
+        if (group != null && members(group).size() > 1) {
+            items = members(group);
+        } else {
+            group = null;
+            // Each set shows as one tile: its first listed shot.
+            java.util.Set<Media.Item> hidden = new java.util.HashSet<>();
+            List<Media.Item> tiles = new ArrayList<>();
+            for (Media.Item item : items) {
+                List<Media.Item> shots = set(item);
+                if (shots == null) {
+                    tiles.add(item);
+                } else if (!hidden.contains(shots.get(0))) {
+                    hidden.add(shots.get(0));
+                    tiles.add(shots.get(0));
+                }
+            }
+            items = tiles;
+        }
         int[] filters = {R.id.filterAll, R.id.filterVideos, R.id.filterPhotos, R.id.filterFavorites};
+        String[] names = {"All", "Videos", "Photos", "★ Favorites"};
+        int[] counts = new int[filters.length];
+        for (Media.Item item : all) {
+            counts[0]++;
+            counts[item.isVideo() ? 1 : 2]++;
+            if (favorites.has(item.name())) {
+                counts[3]++;
+            }
+        }
         for (int i = 0; i < filters.length; i++) {
-            screen.findViewById(filters[i]).setActivated(i == filter);
-            screen.findViewById(filters[i]).setAlpha(i == filter ? 1f : 0.55f);
+            Button chip = screen.findViewById(filters[i]);
+            chip.setText(names[i] + "  " + counts[i]);
+            chip.setActivated(i == filter);
+            chip.setAlpha(i == filter ? 1f : 0.55f);
         }
         adapter.notifyDataSetChanged();
+        showSelection();
         if (!all.isEmpty()) {
             say(!items.isEmpty() ? null : filter == 1 ? "No videos." : filter == 2 ? "No photos."
                     : "No favorites yet. Open a file and tap ☆, or long-press files to mark several.");
@@ -320,7 +748,7 @@ final class Gallery {
 
     /** The camera sometimes answers an empty listing the first time, so ask again. */
     private void ask() {
-        if (!open) {
+        if (!open || local) {
             return;
         }
         attempts++;
@@ -337,13 +765,21 @@ final class Gallery {
         if (!open) {
             return;
         }
+        boolean wasLocal = local;
+        local = false;
         reset();
+        if (wasLocal) {
+            return;
+        }
         camera.send(Media.playback(false));
         camera.browsing(false);
     }
 
     /** Hides without talking to the camera, for a lost connection. */
     void reset() {
+        if (local) {
+            return; // nothing here came from the camera
+        }
         open = false;
         showing++;
         lutRequest++;
@@ -356,19 +792,46 @@ final class Gallery {
     }
 
     void onFrame(DumlFrame frame) {
-        if (open && assembler.add(frame)) {
+        if (open && !local && assembler.add(frame)) {
             main.removeCallbacks(listed);
             main.postDelayed(listed, QUIET_MS);
         }
     }
 
     void back() {
-        if (!selected.isEmpty()) {
+        if (editor.isOpen()) {
+            editor.close();
+        } else if (selecting && previewing == null) {
             clearSelection();
+        } else if (grid.getVisibility() == View.VISIBLE && group != null) {
+            group = null;
+            applyFilter();
         } else if (grid.getVisibility() == View.VISIBLE) {
             close();
         } else {
             showGrid();
+        }
+    }
+
+    /** A picture this app merged from an HDR set. */
+    static boolean isMerged(String name) {
+        return name.matches(".*_HDR( \\(\\d+\\))?\\.jpg");
+    }
+
+    /** Merged HDR pictures live on this device; the camera's list shows them where their shots were. */
+    private void addMerged() {
+        all.removeIf(item -> item.saved);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Media.Item merged : savedFiles(null)) {
+            // Newest first, so a set merged twice shows its latest picture only.
+            if (!isMerged(merged.name()) || !seen.add(merged.name().replaceFirst(" \\(\\d+\\)", ""))) {
+                continue;
+            }
+            int at = 0;
+            while (at < all.size() && all.get(at).name().compareTo(merged.name()) > 0) {
+                at++;
+            }
+            all.add(at, merged);
         }
     }
 
@@ -382,11 +845,31 @@ final class Gallery {
         Log.i(TAG, "files=" + all.size() + " thumbs=" + all.stream().filter(i -> i.thumb != null).count()
                 + " proxies=" + all.stream().filter(i -> i.proxy != null).count()
                 + " deletable=" + all.stream().filter(i -> i.handle != 0).count() + "/" + all.size());
+        addMerged();
         applyFilter();
         if (all.isEmpty()) {
             say("No photos or videos were listed.");
         }
         checkDeleted();
+        removeMerged();
+    }
+
+    /** Deletes camera originals whose HDR picture is saved, when nothing else is in the way. */
+    private void removeMerged() {
+        if (!open || local || previewing != null || selecting || editor.isOpen() || !deleting.isEmpty()
+                || grid.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        java.util.Set<String> marked = hdrSets.toRemove();
+        List<Media.Item> originals = new ArrayList<>();
+        for (Media.Item item : all) {
+            if (marked.contains(item.name()) && item.handle != 0 && removing.add(item.name())) {
+                originals.add(item);
+            }
+        }
+        if (!originals.isEmpty()) {
+            delete(originals);
+        }
     }
 
     private void showFavorite() {
@@ -398,6 +881,16 @@ final class Gallery {
 
     private void confirmDelete(List<Media.Item> chosen) {
         if (chosen.isEmpty()) {
+            return;
+        }
+        long here = chosen.stream().filter(item -> item.saved).count();
+        if (here == chosen.size()) {
+            deleteSaved(chosen);
+            return;
+        }
+        if (here > 0) {
+            android.widget.Toast.makeText(context, "Delete merged HDR photos separately: they are on this"
+                    + " device, the others are on the camera.", android.widget.Toast.LENGTH_LONG).show();
             return;
         }
         List<Media.Item> sure = new ArrayList<>();
@@ -431,6 +924,7 @@ final class Gallery {
         }
         video.stopPlayback();
         selected.clear();
+        selecting = false;
         showGrid();
         say("Deleting…");
         deleting.clear();
@@ -459,6 +953,7 @@ final class Gallery {
         for (Media.Item item : deleting) {
             if (!still.contains(item.path)) {
                 gone++;
+                hdrSets.removed(item.name());
                 favorites.set(item.name(), false);
                 CameraFiles.previewFile(context, item.path, item.isVideo() ? ".mp4" : ".jpg").delete();
             }
@@ -473,6 +968,9 @@ final class Gallery {
 
     /** Moves to the neighbouring photo or clip, newest first. */
     private void step(int direction) {
+        if (editor.isOpen()) {
+            return; // a swipe while editing must not change the photo
+        }
         int index = items.indexOf(previewing) + direction;
         if (previewing != null && index >= 0 && index < items.size()) {
             preview(items.get(index));
@@ -480,8 +978,10 @@ final class Gallery {
     }
 
     private void showGrid() {
+        editor.close();
         showing++;
         previewing = null;
+        screen.findViewById(R.id.galleryNote).setVisibility(View.GONE);
         actions.setVisibility(View.GONE);
         pager.setVisibility(View.GONE);
         video.stopPlayback();
@@ -494,7 +994,6 @@ final class Gallery {
         compareOverlay.setMode(0, 0.5f);
         compareModeButton.setText("Compare");
         compareModeButton.setVisibility(View.GONE);
-        back.setText("Live view");
         showSelection();
         say(null);
         applyFilter();
@@ -506,6 +1005,7 @@ final class Gallery {
     }
 
     private void preview(Media.Item item) {
+        editor.close();
         int request = ++showing;
         previewing = item;
         actions.setVisibility(View.VISIBLE);
@@ -517,6 +1017,13 @@ final class Gallery {
         grid.setVisibility(View.GONE);
         back.setText("Back");
         screen.findViewById(R.id.galleryFilters).setVisibility(View.GONE);
+        screen.findViewById(R.id.gallerySelect).setVisibility(View.GONE);
+        screen.findViewById(R.id.gallerySource).setVisibility(View.GONE);
+        editWhenShown = false;
+        TextView note = screen.findViewById(R.id.galleryNote);
+        note.setText(!item.isVideo() ? "From camera · reduced resolution"
+                : item.proxy != null ? "From camera · low resolution" : "From camera");
+        note.setVisibility(item.saved ? View.GONE : View.VISIBLE);
         loadEdit(item);
         clipSource = -1;
         compareMode = 0;
@@ -525,16 +1032,12 @@ final class Gallery {
         compareModeButton.setText("Compare");
         photoOriginal = null;
         photoSmall = null;
+        photoDecoded = null;
         photoShowsOriginal = false;
-        rawPhoto = item.name().toLowerCase(java.util.Locale.ROOT).endsWith(".dng");
-        editButton.setVisibility(rawPhoto ? View.GONE : View.VISIBLE);
+        editButton.setVisibility(View.VISIBLE);
         showPreviewLutState();
         showFavorite();
         say("Loading " + item.name() + "…");
-        if (rawPhoto) {
-            say("RAW photos cannot be previewed here.");
-            return;
-        }
         Network link = camera.network();
         previewWork.execute(() -> {
             if (request != showing) {
@@ -552,27 +1055,32 @@ final class Gallery {
                             video.setVisibility(View.VISIBLE);
                             video.play(file);
                             applyPreviewLut();
+                            shown();
                         }
                     });
                 } else {
-                    File kept = CameraFiles.previewFile(context, item.path, ".jpg");
+                    File kept = item.saved ? new File(item.path)
+                            : CameraFiles.previewFile(context, item.path, isRaw(item) ? ".dng" : ".jpg");
                     if (!kept.exists()) {
                         CameraFiles.trimPreviews(context);
                         keep(link, item, item.path, kept, request);
                     }
-                    Bitmap bitmap = CameraFiles.decode(java.nio.file.Files.readAllBytes(kept.toPath()), 2560);
+                    Bitmap bitmap = CameraFiles.decode(kept, 2560);
                     main.post(() -> {
                         if (request == showing) {
                             say(bitmap == null ? "This file could not be shown." : null);
                             picture.setImageBitmap(bitmap);
                             picture.setVisibility(View.VISIBLE);
-                            photoOriginal = bitmap;
+                            photoDecoded = bitmap;
+                            photoOriginal = bitmap == null ? null : fix.reshape(bitmap);
+                            if (photoOriginal != bitmap) {
+                                picture.setImageBitmap(photoOriginal);
+                            }
                             if (bitmap != null) {
-                                float f = 1000f / Math.max(bitmap.getWidth(), bitmap.getHeight());
-                                photoSmall = f >= 1f ? bitmap : Bitmap.createScaledBitmap(bitmap,
-                                        Math.round(bitmap.getWidth() * f), Math.round(bitmap.getHeight() * f), true);
+                                photoSmall = smaller(photoOriginal);
                             }
                             applyPreviewLut();
+                            shown();
                         }
                     });
                 }
@@ -589,6 +1097,9 @@ final class Gallery {
 
     /** Videos play from a local copy: the small proxy when there is one, else the original. */
     private File download(Network link, Media.Item item, int request) throws IOException {
+        if (item.saved) {
+            return new File(item.path);
+        }
         File file = CameraFiles.previewFile(context, item.path, ".mp4");
         if (file.exists()) {
             file.setLastModified(System.currentTimeMillis()); // recently watched clips stay longest
@@ -623,7 +1134,7 @@ final class Gallery {
         try (CameraFiles.Stream in = CameraFiles.open(link, path); OutputStream out = new FileOutputStream(part)) {
             CameraFiles.copy(in, out, () -> request != showing, total -> main.post(() -> {
                 if (request == showing) {
-                    say("Loading " + item.name() + "… " + total / 1_000_000 + " MB");
+                    say("Loading " + item.name() + "… " + amount(total, in.length));
                 }
             }));
         } catch (IOException e) {
@@ -637,11 +1148,13 @@ final class Gallery {
 
     private void exportMenu() {
         android.widget.PopupMenu menu = new android.widget.PopupMenu(context, exportButton);
-        menu.getMenu().add(0, 1, 0, "Download original");
-        menu.getMenu().add(0, 2, 0, "Share original");
-        if (!rawPhoto) {
-            menu.getMenu().add(0, 3, 0, "Save a copy with look and grade…");
+        if (previewing != null && previewing.saved) {
+            menu.getMenu().add(0, 2, 0, "Share");
+        } else {
+            menu.getMenu().add(0, 1, 0, "Download original");
+            menu.getMenu().add(0, 2, 0, "Share original");
         }
+        menu.getMenu().add(0, 3, 0, "Save a copy with your edits…");
         menu.setOnMenuItemClickListener(chosen -> {
             Media.Item item = previewing;
             if (item == null) {
@@ -649,6 +1162,8 @@ final class Gallery {
             }
             if (chosen.getItemId() == 3) {
                 saveWithLut();
+            } else if (item.saved) {
+                share(item);
             } else {
                 Transfers.add(context, downloadJob(item, chosen.getItemId() == 2));
             }
@@ -686,9 +1201,7 @@ final class Gallery {
                 }
                 try (CameraFiles.Stream in = CameraFiles.open(link, item.path);
                         OutputStream out = resolver.openOutputStream(uri)) {
-                    CameraFiles.copy(in, out, progress::cancelled, total -> progress.report(in.length > 0
-                            ? total * 100 / in.length + "% of " + in.length / 1_000_000 + " MB"
-                            : total / 1_000_000 + " MB"));
+                    CameraFiles.copy(in, out, progress::cancelled, total -> progress.report(amount(total, in.length)));
                 } catch (IOException e) {
                     resolver.delete(uri, null, null);
                     throw e;
@@ -717,10 +1230,15 @@ final class Gallery {
             return;
         }
         int source = defaultSource();
-        withFrame(() -> LutChooser.show(context, lutStore, source, "Save with LUT",
+        // Shape and detail alone need no look, so there is nothing to choose.
+        if (!item.isVideo() && !fix.isNeutral() && previewKey == null && grade.isNeutral()) {
+            Transfers.add(context, lutJob(item, null, 100));
+            return;
+        }
+        withFrame(() -> LutChooser.show(context, lutStore, source, "Save a copy",
                 grade.isNeutral() ? "Makes a new copy with the look applied. The original stays as it is."
                         : "Makes a new copy with the look and your colour grade applied. The original stays as it is.",
-                "Save copy", !grade.isNeutral(),
+                "Save copy", !grade.isNeutral() || !item.isVideo() && !fix.isNeutral(),
                 previewKey != null || !grade.isNeutral() ? previewKey : defaultKey(source), previewStrength,
                 !item.isVideo(), (key, percent, chosenSource) -> {
                     lastSource = chosenSource;
@@ -731,10 +1249,13 @@ final class Gallery {
     private Transfers.Job lutJob(Media.Item item, String key, int percent) {
         com.pocketmonitor.app.video.GradeStack exportGrade = grade.copy();
         int exportSource = defaultSource();
+        com.pocketmonitor.app.video.PhotoFix exportFix = fix.copy();
         Network link = camera.network();
         android.content.Context app = context.getApplicationContext();
         String name = item.name();
-        String outName = name.substring(0, name.lastIndexOf('.')) + "_LUT" + (item.isVideo() ? ".mp4" : ".jpg");
+        String outName = name.substring(0, name.lastIndexOf('.'))
+                // A RAW and its JPEG share a name; their copies must not.
+                + (isRaw(item) ? "_RAW_LUT" : "_LUT") + (item.isVideo() ? ".mp4" : ".jpg");
         return new Transfers.Job() {
             @Override public String name() {
                 return outName;
@@ -742,18 +1263,21 @@ final class Gallery {
 
             @Override public String run(Transfers.Progress progress) throws Exception {
                 com.pocketmonitor.app.video.CubeLut lut = buildLut(key, percent, exportGrade, exportSource);
-                if (lut == null) {
+                if (lut == null && (item.isVideo() || exportFix.isNeutral())) {
                     throw new IOException("Nothing to apply. Pick a look or move a grade slider.");
                 }
                 if (app.getCacheDir().getUsableSpace() < 200_000_000L) {
                     throw new IOException("The phone is almost out of space.");
                 }
-                File source = new File(app.getCacheDir(), "lut_src" + (item.isVideo() ? ".mp4" : ".jpg"));
+                if (item.saved) {
+                    return apply(new File(item.path), lut, progress);
+                }
+                File source = new File(app.getCacheDir(), "lut_src" + (item.isVideo() ? ".mp4" : isRaw(item) ? ".dng" : ".jpg"));
                 try {
                     try (CameraFiles.Stream in = CameraFiles.open(link, item.path);
                             OutputStream out = new FileOutputStream(source)) {
                         CameraFiles.copy(in, out, progress::cancelled, total -> progress.report(
-                                "downloading the original, " + total / 1_000_000 + " MB"));
+                                "downloading the original, " + amount(total, in.length)));
                     }
                     return apply(source, lut, progress);
                 } finally {
@@ -794,7 +1318,7 @@ final class Gallery {
                     if (item.isVideo()) {
                         lutExporter.exportVideo(source, lut, outName, callback);
                     } else {
-                        lutExporter.exportPhoto(source, lut, outName, callback);
+                        lutExporter.exportPhoto(source, lut, exportFix, outName, callback);
                     }
                 });
                 finished.await();
@@ -812,6 +1336,7 @@ final class Gallery {
         previewKey = null;
         previewStrength = 100;
         lastSource = -1;
+        fix = com.pocketmonitor.app.video.PhotoFix.decode(fixes.getString(item.name(), null));
         if (edit != null) {
             com.pocketmonitor.app.video.GradeCodec.decode(edit.grade, grade);
             previewKey = edit.key;
@@ -855,8 +1380,19 @@ final class Gallery {
         }
     }
 
-    private void editMenu() {
-        android.widget.PopupMenu menu = new android.widget.PopupMenu(context, editButton);
+    /** Photos open their editor; videos the menu. */
+    private void edit() {
+        if (previewing != null && !previewing.isVideo()) {
+            if (photoDecoded != null) {
+                editor.open();
+            }
+        } else {
+            editMenu(editButton);
+        }
+    }
+
+    private void editMenu(View anchor) {
+        android.widget.PopupMenu menu = new android.widget.PopupMenu(context, anchor);
         menu.getMenu().add(0, 1, 0, previewKey == null ? "Look (LUT)…"
                 : "Look: " + com.pocketmonitor.app.video.LutStore.label(previewKey) + "…");
         menu.getMenu().add(0, 2, 0, "Colour grade…");
@@ -890,6 +1426,10 @@ final class Gallery {
                     showPresets();
                     break;
                 default:
+                    if (previewing != null && !previewing.isVideo()) {
+                        fix = new com.pocketmonitor.app.video.PhotoFix();
+                        fixChanged(true);
+                    }
                     grade.clear();
                     previewKey = null;
                     previewStrength = 100;
@@ -900,6 +1440,119 @@ final class Gallery {
             return true;
         });
         menu.show();
+    }
+
+    private static Bitmap smaller(Bitmap bitmap) {
+        float f = 1000f / Math.max(bitmap.getWidth(), bitmap.getHeight());
+        return f >= 1f ? bitmap : Bitmap.createScaledBitmap(bitmap,
+                Math.round(bitmap.getWidth() * f), Math.round(bitmap.getHeight() * f), true);
+    }
+
+    /** Stores the change and draws the photo again. */
+    private void fixChanged(boolean shape) {
+        if (previewing == null || photoDecoded == null) {
+            return;
+        }
+        if (fix.isNeutral()) {
+            fixes.edit().remove(previewing.name()).apply();
+        } else {
+            fixes.edit().putString(previewing.name(), fix.encode()).apply();
+        }
+        if (shape) {
+            photoOriginal = fix.reshape(photoDecoded);
+            photoSmall = smaller(photoOriginal);
+            picture.setImageBitmap(photoOriginal);
+        }
+        showPreviewLutState();
+        applyPreviewLut();
+    }
+
+    private PhotoEditor.Host editorHost() {
+        return new PhotoEditor.Host() {
+            @Override public com.pocketmonitor.app.video.Grade grade() {
+                return grade.active();
+            }
+
+            @Override public com.pocketmonitor.app.video.PhotoFix fix() {
+                return fix;
+            }
+
+            @Override public String snapshot() {
+                return com.pocketmonitor.app.video.GradeCodec.encode(grade) + " " + fix.encode() + " "
+                        + previewStrength + " " + (previewKey == null ? "" : previewKey);
+            }
+
+            @Override public void restore(String snapshot) {
+                String[] part = snapshot.split(" ", 4);
+                com.pocketmonitor.app.video.GradeCodec.decode(part[0], grade);
+                fix = com.pocketmonitor.app.video.PhotoFix.decode(part[1]);
+                previewStrength = Integer.parseInt(part[2]);
+                previewKey = part[3].isEmpty() ? null : part[3];
+                storeEdit();
+                fixChanged(true);
+            }
+
+            @Override public void changed(boolean shape) {
+                storeEdit();
+                fixChanged(shape);
+            }
+
+            @Override public void compare(boolean original) {
+                if (lastGraded != null) {
+                    compareOriginal(original);
+                }
+            }
+
+            @Override public void looks() {
+                choosePreviewLut();
+            }
+
+            @Override public void colourLab(View anchor) {
+                openGrade();
+            }
+
+            @Override public void more(View anchor) {
+                editMenu(anchor);
+            }
+
+            @Override public void saveCopy() {
+                saveWithLut();
+            }
+
+            @Override public float[] spot(float x, float y) {
+                if (photoDecoded == null || picture.getDrawable() == null) {
+                    return null;
+                }
+                // Screen to shown bitmap, then back through the turning and cropping.
+                android.graphics.Matrix back = new android.graphics.Matrix();
+                picture.getImageMatrix().invert(back);
+                float[] p = {x - picture.getPaddingLeft(), y - picture.getPaddingTop()};
+                back.mapPoints(p);
+                float w = picture.getDrawable().getIntrinsicWidth();
+                float h = picture.getDrawable().getIntrinsicHeight();
+                if (p[0] < 0 || p[1] < 0 || p[0] > w || p[1] > h) {
+                    return null;
+                }
+                float shownWidth = p[0] / w;
+                float shownHeight = p[1] / h;
+                Bitmap shaped = photoOriginal;
+                p[0] = shownWidth * shaped.getWidth();
+                p[1] = shownHeight * shaped.getHeight();
+                fix.toSource(photoDecoded.getWidth(), photoDecoded.getHeight()).mapPoints(p);
+                return new float[] {p[0] / photoDecoded.getWidth(), p[1] / photoDecoded.getHeight()};
+            }
+
+            @Override public void height(int pixels) {
+                // The photo sits above the bar, never under it, and the other buttons step aside.
+                ViewGroup.MarginLayoutParams place = (ViewGroup.MarginLayoutParams) picture.getLayoutParams();
+                place.bottomMargin = pixels;
+                picture.setLayoutParams(place);
+                int show = pixels == 0 && previewing != null ? View.VISIBLE : View.GONE;
+                actions.setVisibility(show);
+                pager.setVisibility(show);
+                back.setVisibility(pixels == 0 ? View.VISIBLE : View.GONE);
+            }
+        };
     }
 
     private void askPresetName() {
@@ -1028,7 +1681,8 @@ final class Gallery {
     }
 
     private void showPreviewLutState() {
-        boolean graded = (previewKey != null || !grade.isNeutral()) && !rawPhoto;
+        boolean graded = previewKey != null || !grade.isNeutral()
+                || previewing != null && !previewing.isVideo() && !fix.isNeutral();
         editButton.setText(graded ? "Edit • ▾" : "Edit ▾");
         compareButton.setVisibility(graded ? View.VISIBLE : View.GONE);
         compareModeButton.setVisibility(graded ? View.VISIBLE : View.GONE);
@@ -1214,7 +1868,8 @@ final class Gallery {
         if (photo && photoOriginal == null) {
             return;
         }
-        if (key == null && grade.isNeutral()) {
+        com.pocketmonitor.app.video.PhotoFix retouch = fix.copy();
+        if (key == null && grade.isNeutral() && !(photo && (retouch.retouches() || !retouch.strokes.isEmpty()))) {
             if (photo) {
                 lastGraded = null;
                 ((ZoomImageView) picture).showVariant(photoOriginal);
@@ -1227,19 +1882,38 @@ final class Gallery {
         int source = defaultSource();
         Bitmap small = photoSmall;
         Bitmap original = photoOriginal;
+        Bitmap decoded = photoDecoded;
         gradeWork.execute(() -> {
             if (request != lutRequest) {
                 return; // a newer slider position is already waiting
             }
             try {
                 com.pocketmonitor.app.video.CubeLut lut = buildLut(key, percent, snapshot, source);
-                Bitmap graded = photo ? lut == null ? original : gradePhoto(lut, small, original) : null;
+                Bitmap graded = null;
+                if (photo) {
+                    // Detail is judged on the full preview, so colour it at that size too.
+                    boolean fine = retouch.retouches();
+                    Bitmap base = original;
+                    Bitmap quick = small;
+                    if (!retouch.strokes.isEmpty()) {
+                        Bitmap painted = decoded.copy(Bitmap.Config.ARGB_8888, true);
+                        com.pocketmonitor.app.video.Brush.paint(painted, retouch.strokes);
+                        base = retouch.reshape(painted);
+                        quick = base;
+                    }
+                    graded = lut == null ? base : gradePhoto(lut, fine ? base : quick, base);
+                    if (retouch.retouches()) {
+                        graded = graded.copy(Bitmap.Config.ARGB_8888, true);
+                        retouch.retouch(graded);
+                    }
+                }
+                Bitmap ready = graded;
                 main.post(() -> {
                     if (request == lutRequest) {
                         if (photo) {
-                            lastGraded = graded;
+                            lastGraded = ready;
                             if (!photoShowsOriginal) {
-                                ((ZoomImageView) picture).showVariant(graded);
+                                ((ZoomImageView) picture).showVariant(ready);
                             }
                         } else {
                             video.setLut(lut);
@@ -1254,10 +1928,81 @@ final class Gallery {
         });
     }
 
+    private static boolean isRaw(Media.Item item) {
+        return item.name().toLowerCase(java.util.Locale.ROOT).endsWith(".dng");
+    }
+
+    /** RAW or JPG on a photo; D-Log or D-Log2 on a video shot flat. */
+    private void showBadge(TextView badge, Media.Item item) {
+        badge.setTag(item.path);
+        if (!item.isVideo()) {
+            badge.setText(isRaw(item) ? "RAW" : "JPG");
+            badge.setVisibility(View.VISIBLE);
+            return;
+        }
+        String key = item.path + " " + item.name();
+        if (colours.contains(key)) {
+            showColour(badge, colours.getInt(key, com.pocketmonitor.app.video.ClipInfo.UNKNOWN));
+            return;
+        }
+        badge.setVisibility(View.GONE);
+        if (!asked.add(key)) {
+            return;
+        }
+        Network link = camera.network();
+        colourWork.execute(() -> {
+            if (item.saved) {
+                int found = com.pocketmonitor.app.video.ClipInfo.source(new File(item.path));
+                colours.edit().putInt(key, found).apply();
+                main.post(adapter::notifyDataSetChanged);
+                return;
+            }
+            try {
+                // The camera notes the colour mode near one end of the clip, so read only the ends.
+                byte[] end = CameraFiles.slice(link, item.path, "-400000");
+                if (end == null) {
+                    return;
+                }
+                int found = com.pocketmonitor.app.video.ClipInfo.source(end);
+                if (found == com.pocketmonitor.app.video.ClipInfo.UNKNOWN) {
+                    byte[] start = CameraFiles.slice(link, item.path, "0-399999");
+                    found = start == null ? found : com.pocketmonitor.app.video.ClipInfo.source(start);
+                }
+                colours.edit().putInt(key, found).apply();
+                main.post(adapter::notifyDataSetChanged);
+            } catch (IOException e) {
+                Log.i(TAG, "colour not read: " + e.getMessage());
+                main.post(() -> asked.remove(key));
+            }
+        });
+    }
+
+    private static void showColour(TextView badge, int source) {
+        boolean flat = source == com.pocketmonitor.app.video.ClipInfo.DLOG
+                || source == com.pocketmonitor.app.video.ClipInfo.DLOG2;
+        badge.setText(flat ? com.pocketmonitor.app.video.ClipInfo.label(source) : "");
+        badge.setVisibility(flat ? View.VISIBLE : View.GONE);
+    }
+
     private void thumbnail(Media.Item item, Consumer<Bitmap> done) {
         Bitmap cached = thumbs.get(item.path);
         if (cached != null) {
             done.accept(cached);
+            return;
+        }
+        if (item.saved) {
+            thumbWork.execute(() -> {
+                try {
+                    Bitmap small = context.getContentResolver().loadThumbnail(Uri.parse(item.uri),
+                            new android.util.Size(480, 270), null);
+                    main.post(() -> {
+                        thumbs.put(item.path, small);
+                        done.accept(small);
+                    });
+                } catch (IOException | RuntimeException e) {
+                    Log.i(TAG, "no thumbnail: " + e.getMessage());
+                }
+            });
             return;
         }
         List<String> sources = new ArrayList<>();
@@ -1308,7 +2053,7 @@ final class Gallery {
             return name;
         }
         String[] months = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-        String type = name.substring(name.lastIndexOf('.') + 1);
+        String type = name.substring(name.lastIndexOf('.') + 1).toUpperCase(java.util.Locale.ROOT);
         return Integer.parseInt(m.group(3)) + " " + months[month - 1] + " " + m.group(4) + ":" + m.group(5)
                 + "  #" + Integer.parseInt(m.group(6)) + "  " + type;
     }
@@ -1331,11 +2076,43 @@ final class Gallery {
             if (cell == null) {
                 cell = new LinearLayout(context);
                 cell.setOrientation(LinearLayout.VERTICAL);
+                android.widget.FrameLayout frame = new android.widget.FrameLayout(context);
                 ImageView image = new ImageView(context);
                 image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 image.setBackgroundColor(0xFF222222);
                 float density = context.getResources().getDisplayMetrics().density;
-                cell.addView(image, new LinearLayout.LayoutParams(
+                frame.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                TextView badge = new TextView(context);
+                badge.setTextColor(0xFFFFFFFF);
+                badge.setTextSize(17);
+                badge.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                badge.getPaint().setFakeBoldText(true);
+                badge.setPadding((int) (9 * density), (int) (3 * density), (int) (9 * density), (int) (3 * density));
+                android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+                pill.setColor(0xD9000000);
+                pill.setCornerRadius(6 * density);
+                badge.setBackground(pill);
+                android.widget.FrameLayout.LayoutParams corner = new android.widget.FrameLayout.LayoutParams(-2, -2);
+                corner.setMargins((int) (6 * density), (int) (6 * density), 0, 0);
+                frame.addView(badge, corner);
+                // A set can be merged from its tile, in the corner opposite its badge.
+                TextView make = new TextView(context);
+                make.setText("✦  Merge to HDR");
+                make.setTextColor(0xFFFFFFFF);
+                make.setTextSize(15);
+                make.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                make.setGravity(android.view.Gravity.CENTER);
+                make.setPadding((int) (14 * density), 0, (int) (14 * density), 0);
+                android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable();
+                round.setColor(0xE6000000);
+                round.setCornerRadius(20 * density);
+                round.setStroke((int) Math.max(1, density), 0xFFFFB300);
+                make.setBackground(round);
+                android.widget.FrameLayout.LayoutParams opposite = new android.widget.FrameLayout.LayoutParams(-2,
+                        (int) (40 * density), android.view.Gravity.BOTTOM | android.view.Gravity.END);
+                opposite.setMargins(0, 0, (int) (6 * density), (int) (6 * density));
+                frame.addView(make, opposite);
+                cell.addView(frame, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, (int) (130 * density)));
                 TextView name = new TextView(context);
                 name.setTextColor(0xFFFFFFFF);
@@ -1343,12 +2120,34 @@ final class Gallery {
                 cell.addView(name);
             }
             Media.Item item = items.get(position);
-            ImageView image = (ImageView) cell.getChildAt(0);
+            android.widget.FrameLayout frame = (android.widget.FrameLayout) cell.getChildAt(0);
+            ImageView image = (ImageView) frame.getChildAt(0);
+            List<Media.Item> shots = group == null ? set(item) : null;
+            TextView make = (TextView) frame.getChildAt(2);
+            boolean offer = shots != null && !selecting && mergeable(shots);
+            make.setVisibility(offer ? View.VISIBLE : View.GONE);
+            make.setOnClickListener(offer ? v -> makeHdr(shots) : null);
+            // Set after the listener, which would otherwise take the taps meant for the rest of the tile.
+            make.setClickable(offer);
+            make.setFocusable(false);
+            if (shots == null && isMerged(item.name())) {
+                TextView badge = (TextView) frame.getChildAt(1);
+                badge.setTag(null);
+                badge.setText("HDR");
+                badge.setVisibility(View.VISIBLE);
+            } else if (shots == null) {
+                showBadge((TextView) frame.getChildAt(1), item);
+            } else {
+                TextView badge = (TextView) frame.getChildAt(1);
+                badge.setTag(null);
+                badge.setText("HDR · " + shots.size());
+                badge.setVisibility(View.VISIBLE);
+            }
             image.setImageBitmap(null);
             image.setTag(item.path);
             ((TextView) cell.getChildAt(1)).setText((selected.containsKey(item.path) ? "✓ " : "")
                     + (favorites.has(item.name()) ? "★ " : "")
-                    + (item.isVideo() ? "▶ " : "") + label(item.name()) + (edits.has(item.name()) ? "  · edited" : ""));
+                    + (item.isVideo() ? "▶ " : "") + label(item.name()) + (edits.has(item.name()) || fixes.contains(item.name()) ? "  · edited" : ""));
             cell.setBackgroundColor(selected.containsKey(item.path) ? 0xFF5A4A10 : 0);
             thumbnail(item, bitmap -> {
                 if (item.path.equals(image.getTag())) {

@@ -21,8 +21,20 @@ public final class Media {
         /** The camera's number for this file, used to delete it. 0 when it could not be read surely. */
         public long handle;
 
+        /** Set for a file already on this device: {@link #path} is then its own path. */
+        public boolean saved;
+        /** The device's address for a saved file, used to share and delete it. */
+        public String uri;
+
         Item(String path) {
             this.path = path;
+        }
+
+        public static Item saved(String path, String uri) {
+            Item item = new Item(path);
+            item.saved = true;
+            item.uri = uri;
+            return item;
         }
 
         public String name() {

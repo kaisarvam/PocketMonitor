@@ -51,6 +51,8 @@ final class CameraControls {
     private final Button ev;
     private final Button whiteBalance;
     private final Button format;
+    private final Button photoMenu;
+    private Button photoTool;
     private final Button pro;
     private Button gimbalMenu;
     private Button audioMenu;
@@ -140,6 +142,7 @@ final class CameraControls {
             return true;
         });
         exposure = add(tools, v -> openExposure());
+        photoTool = add(tools, v -> openPhoto());
         focus = add(tools, v -> {
             dismissPanel();
             openTracking.run();
@@ -156,6 +159,7 @@ final class CameraControls {
                     pin((Button) v, CameraSettings.formatLabel(value));
                     send.accept(CameraSettings.videoFormat(value, camera.shootingMode));
                 }));
+        photoMenu = add(strip, v -> openPhoto());
         gimbalMenu = add(tools, v -> openGimbal());
         audioMenu = add(tools, v -> openAudio());
         setIcon(mode, R.drawable.ic_exposure);
@@ -180,6 +184,8 @@ final class CameraControls {
         setIcon(gimbalMenu, R.drawable.ic_gimbal);
         setIcon(audioMenu, R.drawable.ic_audio);
         setIcon(exposure, R.drawable.ic_tune);
+        setIcon(photoTool, R.drawable.ic_photo);
+        label(photoTool, "Photo");
         label(exposure, "Exposure");
         label(focus, "Tracking");
         label(glamour, "Glamour");
@@ -348,6 +354,20 @@ final class CameraControls {
         boolean photo = CameraSettings.isPhoto(status.shootingMode);
         visible(color, !photo && status.colorMode >= 0);
         visible(format, !photo);
+        boolean stills = CameraSettings.isStillPhoto(status.shootingMode) && status.photoSize >= 0;
+        visible(photoMenu, stills);
+        visible(photoTool, stills);
+        if (status.photoSize >= 0) {
+            int hdrShots = HdrCapture.active(context, status.photoSize);
+            photoMenu.setText((hdrShots > 0 ? "Manual HDR " + hdrShots + " · ISO "
+                    + (HdrCapture.custom(context) ? "per shot"
+                    : CameraSettings.isoLabel(HdrCapture.iso(context))) : sizeName(status.photoSize))
+                    + " · " + ratioName(status.photoRatio) + " · "
+                    + (hdrShots > 0 ? "JPEG · " + pixels(status.photoSize, status.photoRatio)
+                    : storageName(status.photoStorage)
+                    + pictureSize(status.photoSize, status.photoRatio, status.photoStorage))
+                    + (status.photoTimer > 0 ? " · " + timerName(status.photoTimer) : ""));
+        }
         visible(audioMenu, !photo);
         visible(glamour, proOn && !photo && status.glamour.length > 0);
         visible(focus, true);
@@ -497,6 +517,254 @@ final class CameraControls {
                 + camera.isoChoices.length + "/" + camera.shutterChoices.length);
     }
 
+    /** Stands for our own HDR in the photo mode row; no size the camera knows. */
+    private static final int MULTI_SHOT = 0x100;
+
+    private static String sizeName(int size) {
+        return size == CameraSettings.PHOTO_SUPER ? "SuperPhoto" : "Standard";
+    }
+
+    private static String ratioName(int ratio) {
+        return ratio == CameraSettings.RATIO_1_1 ? "1:1" : "16:9";
+    }
+
+    private static String storageName(int kind) {
+        return kind == 0 ? "RAW" : kind == 2 ? "JPEG+RAW" : "JPEG";
+    }
+
+    /**
+     * Pixels and rough file size. Both were read off files a Pocket 4 Pro saved; the size moves with
+     * what is in the picture.
+     */
+    private static String pictureSize(int size, int ratio, int storage) {
+        boolean square = ratio == CameraSettings.RATIO_1_1;
+        boolean fine = size == CameraSettings.PHOTO_SUPER;
+        // Only the JPEG has been measured.
+        String bytes = storage == 1 ? fine ? square ? " · ≈18 MB" : " · ≈17 MB" : " · ≈5 MB" : "";
+        return " · " + pixels(size, ratio) + bytes;
+    }
+
+    private static String pixels(int size, int ratio) {
+        boolean square = ratio == CameraSettings.RATIO_1_1;
+        return size == CameraSettings.PHOTO_SUPER
+                ? square ? "6144×6144" : "7680×4320" : square ? "3072×3072" : "3840×2160";
+    }
+
+    private static String timerName(int millis) {
+        return millis == 0 ? "Off" : millis == 500 ? "0.5 s" : millis / 1000 + " s";
+    }
+
+    /** Resolution, shape, file type and countdown for still photos, limited to what the camera offers. */
+    private void openPhoto() {
+        LinearLayout box = panelBox("Photo");
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            box.removeViews(1, box.getChildCount() - 1);
+            java.util.TreeSet<Integer> sizes = new java.util.TreeSet<>();
+            java.util.TreeSet<Integer> ratios = new java.util.TreeSet<>();
+            for (int entry : camera.photoSizeChoices) {
+                sizes.add(entry >> 8);
+                if (entry >> 8 == camera.photoSize) {
+                    ratios.add(entry & 0xFF);
+                }
+            }
+            int hdrShots = HdrCapture.active(context, camera.photoSize);
+            if (!sizes.isEmpty()) {
+                // Our merged HDR is a mode of its own, at the normal size; SuperPhoto is left to the camera.
+                if (sizes.contains(CameraSettings.PHOTO_STANDARD)) {
+                    sizes.add(MULTI_SHOT);
+                }
+                row(box, "Photo mode", values(sizes), hdrShots > 0 ? MULTI_SHOT : camera.photoSize,
+                        v -> v == MULTI_SHOT ? "Manual HDR  " + pixels(CameraSettings.PHOTO_STANDARD,
+                                camera.photoRatio) : sizeName(v) + "  " + pixels(v, camera.photoRatio),
+                        v -> {
+                            if (v == MULTI_SHOT && camera.proMode != 1) {
+                                Toast.makeText(context, "Manual HDR needs PRO. Switch PRO on at the camera: "
+                                        + "swipe left, tap PRO.", Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            HdrCapture.setShots(context, v == MULTI_SHOT ? HdrCapture.FEWEST : 0);
+                            send.accept(CameraSettings.photoFormat(
+                                    v == MULTI_SHOT ? CameraSettings.PHOTO_STANDARD : v, camera.photoRatio));
+                            update(camera);
+                            fill[0].run();
+                        });
+                row(box, "Aspect ratio", values(ratios), camera.photoRatio, CameraControls::ratioName,
+                        v -> send.accept(CameraSettings.photoFormat(camera.photoSize, v)));
+            }
+            int[] kinds = {1, 0, 2};
+            // The merge is made from JPEGs and saved as one, so there is no file type to choose for it.
+            if (camera.photoStorageChoices.length > 0 && hdrShots == 0) {
+                row(box, "File type", kinds, camera.photoStorage, CameraControls::storageName,
+                        v -> send.accept(CameraSettings.photoStorage(v)));
+            }
+            row(box, "Timer", CameraSettings.PHOTO_TIMERS, camera.photoTimer, CameraControls::timerName,
+                    v -> send.accept(CameraSettings.photoTimer(v)));
+            if (hdrShots > 0) {
+                row(box, "Shots to merge", new int[] {5, 6, 7, 8}, hdrShots, String::valueOf, v -> {
+                    HdrCapture.setShots(context, v);
+                    update(camera);
+                    fill[0].run();
+                });
+                if (!HdrCapture.custom(context)) {
+                    row(box, "Step between shots", new int[] {1, 2, 3, 4}, HdrCapture.halfStops(context),
+                            v -> (v % 2 == 0 ? String.valueOf(v / 2) : String.valueOf(v / 2f)) + " EV", v -> {
+                                HdrCapture.setHalfStops(context, v);
+                                fill[0].run();
+                            });
+                }
+                int[] offered = camera.isoChoices.length > 1 ? camera.isoChoices : CameraSettings.DEFAULT_ISOS;
+                if (!HdrCapture.custom(context)) {
+                    row(box, "ISO, locked for every shot",
+                        java.util.Arrays.stream(offered).filter(index -> index >= HdrCapture.LOWEST_ISO).toArray(),
+                        HdrCapture.iso(context), CameraSettings::isoLabel, v -> {
+                            HdrCapture.setIso(context, v);
+                            update(camera);
+                            fill[0].run();
+                        }, true);
+                }
+                row(box, HdrCapture.custom(context) ? "Show shot 1 settings in live view" : "Use this ISO in live view",
+                        new int[] {1, 0}, HdrCapture.live(context) ? 1 : 0, v -> v == 1 ? "On" : "Off", v -> {
+                            HdrCapture.setLive(context, v == 1);
+                            fill[0].run();
+                        });
+                TextView advanced = stepChip(HdrCapture.custom(context)
+                        ? "Advanced: ISO and shutter per shot · On  ›" : "Advanced: ISO and shutter per shot  ›",
+                        v -> openShots());
+                LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
+                wide.topMargin = dp(12);
+                box.addView(advanced, wide);
+                note(box, "With this off, the live view keeps its own exposure and the ISO applies to HDR shots.");
+                note(box, "Only the shutter changes between shots. ISO 100 has the least grain; raise it if the shutter "
+                        + "would be too slow. Use a tripod.");
+            } else {
+                note(box, "RAW files can be graded in the gallery and saved as JPEG.");
+            }
+        };
+        fill[0].run();
+        showLive(box, fill[0], () -> camera.photoSize + "/" + camera.photoRatio + "/" + camera.photoStorage + "/" + camera.photoTimer
+                + "/" + camera.photoSizeChoices.length + "/" + camera.photoStorageChoices.length);
+    }
+
+    /** ISO and shutter for each shot of Manual HDR. */
+    private void openShots() {
+        LinearLayout box = panelBox("Each shot");
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            box.removeViews(1, box.getChildCount() - 1);
+            boolean custom = HdrCapture.custom(context);
+            row(box, "Exposure", new int[] {0, 1}, custom ? 1 : 0, v -> v == 0 ? "Automatic" : "My own values", v -> {
+                HdrCapture.setCustom(context, v == 1);
+                update(camera);
+                fill[0].run();
+            });
+            if (!custom) {
+                note(box, "The app keeps your ISO and picks a shutter for each shot.");
+                return;
+            }
+            int shots = HdrCapture.shots(context);
+            int[][] own = HdrCapture.own(context, shots, camera);
+            int[] isos = java.util.Arrays.stream(camera.isoChoices.length > 1
+                    ? camera.isoChoices : CameraSettings.DEFAULT_ISOS)
+                    .filter(index -> index >= HdrCapture.LOWEST_ISO).sorted().toArray();
+            // Slowest first, so that "+" is brighter for the shutter as it is for the ISO.
+            int[] slowFirst = HdrCapture.shutters(camera).clone();
+            java.util.Arrays.sort(slowFirst);
+            int[] shutters = new int[slowFirst.length];
+            for (int i = 0; i < shutters.length; i++) {
+                shutters[i] = slowFirst[shutters.length - 1 - i];
+            }
+            for (int i = 0; i < shots; i++) {
+                int shot = i;
+                int[] now = own[i];
+                TextView name = new TextView(context);
+                name.setText(i == 0 ? "Shot 1 · sets the brightness" : "Shot " + (i + 1));
+                name.setTextSize(13);
+                name.setTextColor(0xFFFFFFFF);
+                name.setPadding(0, dp(14), 0, dp(4));
+                box.addView(name);
+                stepper(box, "ISO", CameraSettings.isoLabel(now[0]), isos, now[0], v -> {
+                    HdrCapture.setOwn(context, shot, v, now[1]);
+                    update(camera);
+                    fill[0].run();
+                });
+                stepper(box, "Shutter", "1/" + now[1], shutters, now[1], v -> {
+                    HdrCapture.setOwn(context, shot, now[0], v);
+                    update(camera);
+                    fill[0].run();
+                });
+                if (i > 0 && light(now) >= light(own[0])) {
+                    note(box, "Not darker than shot 1, so it will not be used.");
+                    ((TextView) box.getChildAt(box.getChildCount() - 1)).setTextColor(0xFFFFB300);
+                }
+            }
+            note(box, "Make each shot darker than shot 1 to hold the bright parts.");
+        };
+        fill[0].run();
+        showLive(box, fill[0], () -> camera.shutterChoices.length + "/" + camera.isoChoices.length);
+    }
+
+    private static double light(int[] isoAndShutter) {
+        return (100 << isoAndShutter[0] - HdrCapture.LOWEST_ISO) / (double) isoAndShutter[1];
+    }
+
+    /** A name, then the value between a "−" and a "+" that move along the choices. */
+    private void stepper(LinearLayout box, String title, String shown, int[] choices, int current,
+            IntConsumer chosen) {
+        int found = 0;
+        for (int i = 0; i < choices.length; i++) {
+            if (choices[i] == current) {
+                found = i;
+            }
+        }
+        int at = found;
+        LinearLayout line = new LinearLayout(context);
+        line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        line.setPadding(0, dp(3), 0, dp(3));
+        TextView name = new TextView(context);
+        name.setText(title);
+        name.setTextSize(12);
+        name.setTextColor(0xB3FFFFFF);
+        line.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView less = stepChip("−", v -> chosen.accept(choices[Math.max(0, at - 1)]));
+        less.setContentDescription(title + " darker");
+        line.addView(less, new LinearLayout.LayoutParams(dp(44), dp(36)));
+        TextView value = new TextView(context);
+        value.setText(shown);
+        value.setTextSize(14);
+        value.setTextColor(0xFFFFFFFF);
+        value.setGravity(android.view.Gravity.CENTER);
+        line.addView(value, new LinearLayout.LayoutParams(dp(68), dp(36)));
+        TextView more = stepChip("+", v -> chosen.accept(choices[Math.min(choices.length - 1, at + 1)]));
+        more.setContentDescription(title + " brighter");
+        line.addView(more, new LinearLayout.LayoutParams(dp(44), dp(36)));
+        box.addView(line);
+    }
+
+    private TextView stepChip(String text, View.OnClickListener tap) {
+        TextView chip = new TextView(context);
+        chip.setText(text);
+        chip.setTextSize(14);
+        chip.setTextColor(0xFFFFFFFF);
+        chip.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setCornerRadius(dp(18));
+        shape.setColor(0x26FFFFFF);
+        chip.setBackground(shape);
+        chip.setOnClickListener(tap);
+        return chip;
+    }
+
+    private static int[] values(java.util.Collection<Integer> from) {
+        int[] out = new int[from.size()];
+        int i = 0;
+        for (int value : from) {
+            out[i++] = value;
+        }
+        return out;
+    }
+
     private static int gimbalFollow = -1;
     private static int gimbalSpeed = -1;
 
@@ -635,6 +903,11 @@ final class CameraControls {
      */
     private void row(LinearLayout box, String title, int[] values, int current, IntFunction<String> label,
             IntConsumer chosen) {
+        row(box, title, values, current, label, chosen, values.length <= WRAP_UP_TO);
+    }
+
+    private void row(LinearLayout box, String title, int[] values, int current, IntFunction<String> label,
+            IntConsumer chosen, boolean wraps) {
         TextView name = new TextView(context);
         name.setText(title);
         name.setTextSize(12);
@@ -643,7 +916,6 @@ final class CameraControls {
         box.addView(name);
         android.widget.HorizontalScrollView strip = new android.widget.HorizontalScrollView(context);
         strip.setHorizontalScrollBarEnabled(false);
-        boolean wraps = values.length <= WRAP_UP_TO;
         ViewGroup chips = wraps ? new WrapLayout(context, dp(6)) : new LinearLayout(context);
         View[] marked = new View[1];
         for (int value : values) {

@@ -43,7 +43,15 @@ public final class ClipInfo {
 
     /** {@link #NORMAL}, {@link #DLOG2}, {@link #DLOG}, or {@link #UNKNOWN}. */
     public static int source(File file) {
-        String gamma = gamma(file);
+        return of(gamma(file));
+    }
+
+    /** The same from a slice of a clip that holds its metadata, or {@link #UNKNOWN}. */
+    public static int source(byte[] slice) {
+        return of(find(slice));
+    }
+
+    private static int of(String gamma) {
         if (gamma == null) {
             return UNKNOWN;
         }

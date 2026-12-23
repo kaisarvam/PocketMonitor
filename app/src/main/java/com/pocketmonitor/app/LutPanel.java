@@ -39,6 +39,7 @@ final class LutPanel {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private int generation;
     private boolean dlog2;
+    private volatile boolean suspended;
 
     LutPanel(Activity activity, LutSurfaceView view, LutStore store, Runnable changed) {
         this.activity = activity;
@@ -58,8 +59,16 @@ final class LutPanel {
     }
 
     /** A short name for the look on the picture, or null when the picture is shown as it comes. */
+    /** Takes the preview off the picture, without forgetting the choice, while it does not apply. */
+    void suspend(boolean now) {
+        if (now != suspended) {
+            suspended = now;
+            apply();
+        }
+    }
+
     String appliedName() {
-        if (!active() || store.strength() == 0) {
+        if (suspended || !active() || store.strength() == 0) {
             return null;
         }
         String key = store.selected();
@@ -90,7 +99,7 @@ final class LutPanel {
             CubeLut lut = null;
             String problem = null;
             try {
-                lut = store.current(dlog2);
+                lut = suspended ? null : store.current(dlog2);
             } catch (IOException | RuntimeException e) {
                 problem = e.getMessage();
             }

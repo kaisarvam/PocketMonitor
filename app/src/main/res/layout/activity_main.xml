@@ -61,6 +61,12 @@
                     android:text="@string/scan" />
 
                 <Button
+                    android:id="@+id/savedFiles"
+                    style="@style/Chip"
+                    android:layout_height="48dp"
+                    android:text="Saved files" />
+
+                <Button
                     android:id="@+id/disconnect"
                     style="@style/Chip"
                     android:layout_height="48dp"
@@ -388,6 +394,7 @@
             android:id="@+id/floatRow"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minHeight="88dp"
             android:layout_gravity="bottom|end"
             android:layout_marginEnd="22dp"
             android:layout_marginBottom="156dp"
@@ -602,236 +609,6 @@
             </LinearLayout>
         </FrameLayout>
 
-        <FrameLayout
-            android:id="@+id/gallery"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#FF000000"
-            android:clickable="true"
-            android:visibility="gone">
-
-            <GridView
-                android:id="@+id/galleryGrid"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_marginTop="64dp"
-                android:horizontalSpacing="12dp"
-                android:numColumns="auto_fit"
-                android:columnWidth="220dp"
-                android:padding="12dp"
-                android:stretchMode="columnWidth"
-                android:verticalSpacing="12dp" />
-
-            <com.pocketmonitor.app.ZoomImageView
-                android:id="@+id/galleryPicture"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="matrix" />
-
-            <com.pocketmonitor.app.LutPlayer
-                android:id="@+id/galleryVideo"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_gravity="center" />
-
-            <com.pocketmonitor.app.CompareOverlay
-                android:id="@+id/galleryCompareOverlay"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/galleryMessage"
-                android:background="@drawable/bg_sheet"
-                android:gravity="center"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
-                android:paddingTop="14dp"
-                android:paddingBottom="14dp"
-                android:visibility="gone"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp" />
-
-            <FrameLayout
-                android:id="@+id/galleryPager"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone">
-
-                <Button
-                    android:id="@+id/galleryPrev"
-                    style="@style/Chip"
-                    android:layout_height="56dp"
-                    android:layout_gravity="center_vertical|start"
-                    android:contentDescription="Previous"
-                    android:text="◀" />
-
-                <TextView
-                    android:id="@+id/galleryCount"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="top|start"
-                    android:layout_marginStart="112dp"
-                    android:layout_marginTop="24dp"
-                    android:shadowColor="#000000"
-                    android:shadowRadius="4"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/galleryNext"
-                    style="@style/Chip"
-                    android:layout_height="56dp"
-                    android:layout_gravity="center_vertical|end"
-                    android:contentDescription="Next"
-                    android:text="▶" />
-            </FrameLayout>
-
-            <LinearLayout
-                android:id="@+id/galleryActions"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|end"
-                android:layout_margin="16dp"
-                android:orientation="horizontal"
-                android:baselineAligned="false"
-                android:visibility="gone">
-
-                <Button
-                    android:id="@+id/galleryCompare"
-                    style="@style/Chip"
-                    android:text="Hold to compare"
-                    android:visibility="gone" />
-
-                <Button
-                    android:id="@+id/galleryCompareMode"
-                    style="@style/Chip"
-                    android:text="Compare"
-                    android:visibility="gone" />
-
-                <Button
-                    android:id="@+id/galleryFavorite"
-                    style="@style/Chip"
-                    android:text="☆"
-                    android:textSize="18sp" />
-
-                <Button
-                    android:id="@+id/galleryDelete"
-                    style="@style/Chip"
-                    android:text="Delete" />
-
-                <Button
-                    android:id="@+id/galleryEdit"
-                    style="@style/Chip"
-                    android:text="Edit ▾" />
-
-                <Button
-                    android:id="@+id/galleryExport"
-                    style="@style/Chip"
-                    android:text="Export ▾" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/galleryBack"
-                style="@style/Chip"
-                android:layout_margin="16dp"
-                android:text="Live view" />
-
-            <LinearLayout
-                android:id="@+id/galleryFilters"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="16dp"
-                android:orientation="horizontal"
-                android:baselineAligned="false">
-
-                <Button
-                    android:id="@+id/filterAll"
-                    style="@style/Chip"
-                    android:text="All" />
-
-                <Button
-                    android:id="@+id/filterVideos"
-                    style="@style/Chip"
-                    android:text="Videos" />
-
-                <Button
-                    android:id="@+id/filterPhotos"
-                    style="@style/Chip"
-                    android:text="Photos" />
-
-                <Button
-                    android:id="@+id/filterFavorites"
-                    style="@style/Chip"
-                    android:text="★ Favorites" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/gallerySelection"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|end"
-                android:layout_margin="16dp"
-                android:orientation="horizontal"
-                android:baselineAligned="false"
-                android:visibility="gone">
-
-                <Button
-                    android:id="@+id/selectionSave"
-                    style="@style/Chip" />
-
-                <Button
-                    android:id="@+id/selectionFavorite"
-                    style="@style/Chip"
-                    android:text="★ Favorite" />
-
-                <Button
-                    android:id="@+id/selectionDelete"
-                    style="@style/Chip"
-                    android:text="Delete" />
-
-                <Button
-                    android:id="@+id/selectionCancel"
-                    style="@style/Chip"
-                    android:text="Cancel selection" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/galleryTransfer"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|start"
-                android:layout_marginStart="12dp"
-                android:layout_marginTop="68dp"
-                android:background="@drawable/bg_sheet"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:baselineAligned="false"
-                android:padding="8dp"
-                android:visibility="gone">
-
-                <TextView
-                    android:id="@+id/transferText"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxWidth="420dp"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="13sp" />
-
-                <Button
-                    android:id="@+id/transferCancel"
-                    style="@style/Chip"
-                    android:text="Cancel" />
-            </LinearLayout>
-        </FrameLayout>
-
         <LinearLayout
             android:id="@+id/banner"
             android:layout_width="wrap_content"
@@ -869,6 +646,307 @@
                     style="@style/Chip"
                     android:text="Disconnect" />
             </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+    <!-- Beside the live view, not inside it, so saved files open with no camera. -->
+    <FrameLayout
+        android:id="@+id/gallery"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF000000"
+        android:clickable="true"
+        android:visibility="gone">
+
+        <GridView
+            android:id="@+id/galleryGrid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginTop="64dp"
+            android:horizontalSpacing="12dp"
+            android:numColumns="auto_fit"
+            android:columnWidth="220dp"
+            android:padding="12dp"
+            android:stretchMode="columnWidth"
+            android:verticalSpacing="12dp" />
+
+        <com.pocketmonitor.app.ZoomImageView
+            android:id="@+id/galleryPicture"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="matrix" />
+
+        <com.pocketmonitor.app.LutPlayer
+            android:id="@+id/galleryVideo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+
+        <com.pocketmonitor.app.CompareOverlay
+            android:id="@+id/galleryCompareOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/galleryMessage"
+            android:background="@drawable/bg_sheet"
+            android:gravity="center"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="14dp"
+            android:visibility="gone"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp" />
+
+        <FrameLayout
+            android:id="@+id/galleryPager"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/galleryPrev"
+                style="@style/Chip"
+                android:layout_height="56dp"
+                android:layout_gravity="center_vertical|start"
+                android:contentDescription="Previous"
+                android:text="◀" />
+
+            <TextView
+                android:id="@+id/galleryCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_marginStart="112dp"
+                android:layout_marginTop="24dp"
+                android:shadowColor="#000000"
+                android:shadowRadius="4"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/galleryNext"
+                style="@style/Chip"
+                android:layout_height="56dp"
+                android:layout_gravity="center_vertical|end"
+                android:contentDescription="Next"
+                android:text="▶" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/galleryActions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:orientation="horizontal"
+            android:baselineAligned="false"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/galleryCompare"
+                style="@style/Chip"
+                android:text="Hold to compare"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/galleryCompareMode"
+                style="@style/Chip"
+                android:text="Compare"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/galleryFavorite"
+                style="@style/Chip"
+                android:text="☆"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/galleryDelete"
+                style="@style/Chip"
+                android:text="Delete" />
+
+            <Button
+                android:id="@+id/galleryEdit"
+                style="@style/Chip"
+                android:text="Edit ▾" />
+
+            <Button
+                android:id="@+id/galleryExport"
+                style="@style/Chip"
+                android:text="Export ▾" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/galleryBack"
+            style="@style/Chip"
+            android:layout_margin="16dp"
+            android:text="Live view" />
+
+        <!-- Which files are listed: the camera's or the ones kept here. -->
+        <Button
+            android:id="@+id/gallerySource"
+            style="@style/Chip"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="112dp"
+            android:layout_marginTop="16dp"
+            android:visibility="gone" />
+
+        <!-- Says that what is on screen is the camera's copy, shown smaller. -->
+        <TextView
+            android:id="@+id/galleryNote"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_margin="16dp"
+            android:background="@drawable/bg_sheet"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp"
+            android:textColor="#FFFFC94D"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/galleryFilters"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal"
+            android:baselineAligned="false">
+
+            <Button
+                android:id="@+id/filterAll"
+                style="@style/Chip"
+                android:text="All" />
+
+            <Button
+                android:id="@+id/filterVideos"
+                style="@style/Chip"
+                android:text="Videos" />
+
+            <Button
+                android:id="@+id/filterPhotos"
+                style="@style/Chip"
+                android:text="Photos" />
+
+            <Button
+                android:id="@+id/filterFavorites"
+                style="@style/Chip"
+                android:text="★ Favorites" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/gallerySelection"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:orientation="horizontal"
+            android:baselineAligned="false"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/selectionSave"
+                style="@style/Chip" />
+
+            <Button
+                android:id="@+id/selectionFavorite"
+                style="@style/Chip"
+                android:text="★ Favorite" />
+
+            <!-- Set apart, so it is not hit while reaching for the others. -->
+            <Button
+                android:id="@+id/selectionDelete"
+                style="@style/Chip"
+                android:layout_marginStart="24dp"
+                android:text="Delete"
+                android:textColor="#FFFF6B6B" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/selectionHead"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="16dp"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/selectionCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/selectionAll"
+                style="@style/Chip" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/gallerySelect"
+            style="@style/Chip"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:text="Select"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/galleryTransfer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="68dp"
+            android:background="@drawable/bg_sheet"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:baselineAligned="false"
+            android:padding="8dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                android:id="@+id/transferText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxWidth="420dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="13sp" />
+
+                <ProgressBar
+                    android:id="@+id/transferBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="280dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:max="100" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/transferCancel"
+                style="@style/Chip"
+                android:text="Cancel" />
         </LinearLayout>
     </FrameLayout>
 </FrameLayout>

@@ -209,6 +209,11 @@ public final class CameraSettings {
         }
     }
 
+    /** Plain Photo, under either number the camera uses for it; Live Photo has no size or timer choice. */
+    public static boolean isStillPhoto(int mode) {
+        return mode == MODE_PHOTO || mode == 0x05;
+    }
+
     public static boolean isPhoto(int mode) {
         return mode == MODE_PHOTO || mode == MODE_LIVE_PHOTO || mode == 0x05;
     }
@@ -222,8 +227,33 @@ public final class CameraSettings {
         throw new IllegalArgumentException("unknown shooting mode " + mode);
     }
 
-    public static DumlFrame takePhoto() {
-        return camera(0x01, 1);
+    public static final int PHOTO_STANDARD = 0x00;
+    public static final int PHOTO_SUPER = 0x04;
+    public static final int RATIO_16_9 = 0x01;
+    public static final int RATIO_1_1 = 0x03;
+    /** Countdown choices before the shutter, in milliseconds, as the camera's own apps offer them. */
+    public static final int[] PHOTO_TIMERS = {0, 500, 1_000, 2_000, 3_000, 5_000, 10_000};
+
+    public static DumlFrame photoFormat(int size, int ratio) {
+        return camera(0x12, size, ratio);
+    }
+
+    /** 0 RAW, 1 JPEG, 2 both. */
+    public static DumlFrame photoStorage(int kind) {
+        return camera(0x16, kind);
+    }
+
+    public static DumlFrame photoTimer(int millis) {
+        return camera(0x4A, 0, 1, millis / 1000, millis / 1000 >> 8, millis % 1000, millis % 1000 >> 8);
+    }
+
+    /** SuperPhoto has a shutter command of its own. */
+    public static DumlFrame takePhoto(boolean superPhoto) {
+        return camera(0x01, superPhoto ? 0x0F : 0x01);
+    }
+
+    public static DumlFrame cancelPhoto() {
+        return camera(0x01, 0);
     }
 
     public static final int MAX_ZOOM = 18;

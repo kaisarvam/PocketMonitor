@@ -30,7 +30,7 @@ public final class Datalink {
         "camcap_shutter", "camcap_photo_storage_format", "camcap_color_mode", "cam_storage",
         "cam_status", "timecode_info", "cam_expo_param", "cam_video_param_v2",
         "cam_record_time", "cam_image_effect", "cam_lens_state", "cam_fov",
-        "cam_audio_status_v2",
+        "cam_audio_status_v2", "cam_photo_param", "camcap_photo_size",
     };
     private static final int FIRST_SUBSCRIPTION_ID = 0x69DF;
 

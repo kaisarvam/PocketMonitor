@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 An Android monitor and remote for the DJI Osmo Pocket 4 Pro, written in plain Java: live view,
-camera and gimbal control, a media gallery, and colour grading with LUTs.
+camera and gimbal control, HDR photos, a media gallery, a photo editor and colour grading with LUTs.
 
 > This is an independent project. It is not affiliated with or endorsed by DJI.
 
@@ -18,6 +18,8 @@ Android 10 or newer, ARM devices.
 
 - Bluetooth pairing, then live view over the camera's own Wi-Fi with auto-reconnect
 - Record control, exposure, white balance, colour mode, format, zoom and shooting modes
+- Manual HDR: 5 to 8 bracketed photos merged on the device, with a locked ISO and even spacing
+- Photo mode, aspect ratio, file type and timer
 - Top bar with ISO, shutter speed, applied LUT, battery and free space
 - Gimbal joystick, one-tap centre front or back, and position gauges
 - Slow, eased gimbal and zoom movement, kept inside the gimbal's travel
@@ -29,13 +31,12 @@ Android 10 or newer, ARM devices.
 - Gallery with playback, favorites, multi-select, download, share and delete; downloads continue in
   the background with a notification
 - Monitor aids: thirds grid, level, histogram, zebra, focus peaking and false colour
+- Photo editor for JPEG and RAW: tone, colour, crop, detail, healing, brush and portrait tools
+- Saved files can be browsed and edited without the camera
 - LUT preview, built-in looks, `.cube` import and layered colour grading, saved as a new copy
 - Per-clip edits, grade presets, and copy and paste of an edit
 
-The top-bar LUT name, special moves and the gentler gimbal and zoom movement are newer than the
-0.1.1 release: build from `main` to get them until the next release.
-
-See [docs/FEATURES.md](docs/FEATURES.md) for what has been confirmed on real hardware.
+Read the [user guide](docs/USER_GUIDE.md) for how each part works, and [docs/FEATURES.md](docs/FEATURES.md) for what has been confirmed on real hardware.
 
 ## Getting started
 
@@ -74,6 +75,8 @@ On Windows use `.\gradlew.bat`. The APK is written to `app/build/outputs/apk/deb
 
 - Tested with one camera (Osmo Pocket 4 Pro) and one tablet (Xiaomi Mi Pad 6).
 - Laid out and checked on a tablet; phone screens have not been checked.
+- Manual HDR needs PRO switched on, a tripod and a still scene. It has been checked on an indoor
+  scene; bright daylight has not been checked.
 - Favorites are kept in the app, not written to the camera.
 
 ## Privacy

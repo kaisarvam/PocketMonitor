@@ -4,13 +4,28 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-23
+
+Version 1. See the [user guide](docs/USER_GUIDE.md).
+
 ### Added
+- Manual HDR: 5 to 8 photos at one locked ISO, evenly spaced 0.5 to 2 stops apart (1.5 by default),
+  merged on the device into one 4K JPEG
+- Per-shot ISO and shutter speed for Manual HDR, and an option to show that ISO in the live view
+- Merge to HDR in the gallery for photos you have already taken
+- Photo settings: photo mode, aspect ratio, file type and timer, with the size in the top bar
+- A photo editor: tune, white balance, curves, crop, rotate, perspective, detail, vignette, heal,
+  brush, portrait, looks and colour lab, with undo and redo
+- Editing of the camera's RAW (DNG) photos, saved as a copy
+- RAW, JPG, D-Log and D-Log2 labels in the gallery
+- A view of the files saved on the device that works without the camera
 - The name of the applied LUT in the top bar
 - Special moves: an animated guide to ten gimbal moves, with typed instructions, checks before you
   start, one-tap camera setup and a reminder that stays on the live view while filming
 - The camera's part of a special move: it turns or zooms for you while you walk
 
 ### Changed
+- Video and photo settings are shown according to the shooting mode
 - Smoother, slower zoom from the joystick, slider and buttons
 - Smoother, slower gimbal movement with the joystick, drawn paths and special moves
 - A drawn path is traced along its line, and Loop retraces it on the way back
@@ -18,6 +33,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Nothing the app sends can push the gimbal against the ends of its travel
+
+### Known issues
+- Manual HDR needs a tripod and a still scene; anything that moves can blur or show twice
+- The camera can refuse one of the shutter speeds, and that exposure is then repeated
+- Thin pale edges can show around fine patterns on very bright surfaces
 
 ## [0.1.1] - 2026-12-22
 
@@ -54,5 +74,6 @@ First public release.
 - Media gallery with playback, download and share
 - LUT preview, built-in looks, `.cube` import, layered colour grading and export
 
+[1.0.0]: https://github.com/kaisarvam/PocketMonitor/releases/tag/v1.0.0
 [0.1.1]: https://github.com/kaisarvam/PocketMonitor/releases/tag/v0.1.1
 [0.1.0]: https://github.com/kaisarvam/PocketMonitor/releases/tag/v0.1.0

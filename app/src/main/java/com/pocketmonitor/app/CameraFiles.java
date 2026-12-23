@@ -91,6 +91,69 @@ final class CameraFiles {
         }
     }
 
+    /**
+     * A slice of a file: {@code range} is an HTTP byte range such as "0-99" or "-100" for the end.
+     * Null when the camera would send the whole file instead.
+     */
+    static byte[] slice(Network link, String path, String range) throws IOException {
+        if (link == null) {
+            throw new IOException("not connected");
+        }
+        for (int storage : new int[] {1, 0}) {
+            URL url = new URL("http://192.168.2.1/v2?storage=" + storage + "&path=" + Uri.encode(path, "/"));
+            HttpURLConnection connection = (HttpURLConnection) link.openConnection(url);
+            connection.setConnectTimeout(4_000);
+            connection.setReadTimeout(8_000);
+            connection.setRequestProperty("Range", "bytes=" + range);
+            int code = connection.getResponseCode();
+            try {
+                if (code == 206) {
+                    try (InputStream in = connection.getInputStream()) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] chunk = new byte[64 * 1024];
+                        for (int n; out.size() < 1_000_000 && (n = in.read(chunk)) > 0; ) {
+                            out.write(chunk, 0, n);
+                        }
+                        return out.toByteArray();
+                    }
+                }
+                if (code == 200) {
+                    return null;
+                }
+            } finally {
+                connection.disconnect();
+            }
+        }
+        throw new IOException("the camera does not have " + path);
+    }
+
+    /** Like {@link #decode(byte[], int)}, without holding a large file in memory as well. */
+    static Bitmap decode(File file, int limit) {
+        // Android would hand back only the small preview inside a RAW, so it is developed here.
+        com.pocketmonitor.app.video.Dng raw = file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".dng")
+                ? com.pocketmonitor.app.video.Dng.read(file) : null;
+        if (raw != null) {
+            int step = 1;
+            while (Math.max(raw.width, raw.height) / step > limit) {
+                step *= 2;
+            }
+            try {
+                return raw.bitmap(file, step);
+            } catch (IOException e) {
+                return null;
+            }
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getPath(), options);
+        options.inSampleSize = 1;
+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > limit) {
+            options.inSampleSize *= 2;
+        }
+        options.inJustDecodeBounds = false;
+        return BitmapFactory.decodeFile(file.getPath(), options);
+    }
+
     static Bitmap decode(byte[] data, int limit) {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;

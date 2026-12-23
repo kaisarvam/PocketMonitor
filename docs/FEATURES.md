@@ -8,7 +8,12 @@ Checked on an Osmo Pocket 4 Pro with a Xiaomi Mi Pad 6.
 | Record, ISO, EV, white balance, format, zoom | Confirmed |
 | Colour and focus settings | Untested |
 | Shooting mode switching and photo capture | Partly confirmed |
-| HDR in Photo mode | Not implemented |
+| Manual HDR: capture, merge and removal of the source shots | Confirmed on an indoor scene |
+| Manual HDR with per-shot ISO and shutter | Untested |
+| Merge to HDR from the gallery | Partly confirmed |
+| Photo mode, aspect ratio, file type, timer | Partly confirmed |
+| Photo editor and RAW editing | Partly confirmed |
+| Saved files without the camera | Partly confirmed |
 | Gimbal joysticks, recentre, gauges, basic paths | Confirmed |
 | Gentle, eased gimbal and zoom movement | Confirmed on a stationary camera; not yet while filming |
 | Joystick stops short of the ends of the gimbal's travel | Confirmed |

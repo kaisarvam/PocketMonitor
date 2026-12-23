@@ -131,7 +131,7 @@ public final class LutExporter {
     }
 
     /** Runs off the main thread; reports on the main thread. */
-    public void exportPhoto(File source, CubeLut lut, String outName, Callback callback) {
+    public void exportPhoto(File source, CubeLut lut, PhotoFix fix, String outName, Callback callback) {
         cancelled = false;
         File out = new File(context.getCacheDir(), "lut_out.jpg");
         out.delete();
@@ -141,26 +141,38 @@ public final class LutExporter {
             try {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;
-                BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
-                if (bounds.outWidth <= 0) {
+                Dng raw = source.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".dng") ? Dng.read(source) : null;
+                if (raw == null) {
+                    BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
+                }
+                if (raw == null && bounds.outWidth <= 0) {
                     throw new IOException("This photo could not be read.");
                 }
                 int sample = 1;
-                while ((long) (bounds.outWidth / sample) * (bounds.outHeight / sample) > 24_000_000L) {
+                while ((long) (bounds.outWidth / sample) * (bounds.outHeight / sample) > 36_000_000L) {
                     sample *= 2;
                 }
                 BitmapFactory.Options options = new BitmapFactory.Options();
                 options.inSampleSize = sample;
                 options.inMutable = true;
-                bitmap = BitmapFactory.decodeFile(source.getAbsolutePath(), options);
+                bitmap = raw != null ? raw.bitmap(source, raw.step(36_000_000L))
+                        : BitmapFactory.decodeFile(source.getAbsolutePath(), options);
                 if (bitmap == null) {
                     throw new IOException("This photo could not be decoded.");
+                }
+                if (!fix.strokes.isEmpty()) {
+                    Brush.paint(bitmap, fix.strokes);
+                }
+                Bitmap shaped = fix.reshape(bitmap);
+                if (shaped != bitmap) {
+                    bitmap.recycle();
+                    bitmap = shaped.isMutable() ? shaped : shaped.copy(Bitmap.Config.ARGB_8888, true);
                 }
                 int width = bitmap.getWidth();
                 int height = bitmap.getHeight();
                 int[] row = new int[width];
                 float[] rgb = new float[3];
-                for (int y = 0; y < height; y++) {
+                for (int y = 0; lut != null && y < height; y++) {
                     if (cancelled) {
                         return;
                     }
@@ -182,6 +194,7 @@ public final class LutExporter {
                         main.post(() -> callback.progress(percent));
                     }
                 }
+                fix.retouch(bitmap);
                 try (OutputStream stream = new FileOutputStream(out)) {
                     bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream);
                 }
