@@ -24,6 +24,9 @@ final class MediaHandles {
         long candidate;
     }
 
+    /** How many records must agree before the rule alone is trusted. */
+    private static final int SETTLED = 8;
+
     private MediaHandles() {}
 
     /** {@code stores} holds the listing bytes of each storage on its own. */
@@ -106,11 +109,30 @@ final class MediaHandles {
         }
         long base = step == 0 ? 0 : mostCommon(bases, 2);
 
+        // A few records carry no number of their own, or their neighbour's. Where many others agree on the
+        // rule, and none reads a number that breaks it, the rule gives the number of those few.
+        int agreeing = 0;
+        boolean broken = false;
+        java.util.Set<Long> numbers = new java.util.HashSet<>();
+        for (Record r : records) {
+            numbers.add(base + r.sequence * step);
+        }
+        for (Record r : known) {
+            if (r.marked == base + r.sequence * step) {
+                agreeing++;
+            } else if (step != 0 && (r.marked - base) % step != 0) {
+                broken = true;
+            }
+        }
+        boolean settled = agreeing >= SETTLED && !broken;
+
         Map<String, Long> out = new HashMap<>();
         for (Record r : records) {
             long expected = base + r.sequence * step;
             boolean sure = step != 0 && base != 0 && r.sequence > 0
-                    && (r.marked == expected || (r.marked == 0 && r.candidate == expected));
+                    && (r.marked == expected || (r.marked == 0 && r.candidate == expected)
+                    || settled && (r.marked == 0 || numbers.contains(r.marked))
+                    && (r.candidate == 0 || r.candidate == expected));
             out.put(r.path, sure ? expected : 0L);
         }
         return out;

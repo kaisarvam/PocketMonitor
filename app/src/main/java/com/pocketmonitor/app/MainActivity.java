@@ -988,24 +988,6 @@ public class MainActivity extends Activity
         }
     }
 
-    /** HDR needs a camera that does not move between shots, so it says so before it starts. */
-    private void confirmHdr(int shots) {
-        CameraControls.present(new android.app.AlertDialog.Builder(this)
-                .setTitle("Set the camera on a tripod")
-                .setMessage("1.  Put the camera on a tripod or a firm, flat surface.\n"
-                        + "2.  Don't touch or move it until the picture is saved.\n"
-                        + "3.  Ask people to stay still; anything moving can blur.\n\n"
-                        + "Manual HDR takes " + shots + " photos " + (HdrCapture.custom(this)
-                        ? "with your ISO and shutter for each shot."
-                        : "at ISO " + CameraSettings.isoLabel(HdrCapture.iso(this)) + ", changing only the shutter."))
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Camera is steady · Start", (dialog, which) -> {
-                    if (hdr != null && !hdr.busy()) {
-                        hdr.start(shots);
-                    }
-                }));
-    }
-
     /** The shutter in the photo modes; while the camera is counting down, a tap cancels. */
     private void shoot() {
         if (hdr.busy()) {
@@ -1013,7 +995,7 @@ public class MainActivity extends Activity
         }
         int bracket = reported == null ? 0 : HdrCapture.active(this, reported.photoSize);
         if (bracket > 0 && CameraSettings.isStillPhoto(shootingMode) && reported.photoCountdown == 0) {
-            confirmHdr(bracket);
+            hdr.start(bracket);
             return;
         }
         if (reported != null && reported.photoCountdown > 0) {

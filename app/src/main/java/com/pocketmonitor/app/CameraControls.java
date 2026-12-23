@@ -700,6 +700,15 @@ final class CameraControls {
                 }
             }
             note(box, "Make each shot darker than shot 1 to hold the bright parts.");
+            TextView reset = stepChip("Reset to default values", v -> {
+                HdrCapture.resetOwn(context);
+                update(camera);
+                fill[0].run();
+            });
+            LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
+            wide.topMargin = dp(10);
+            box.addView(reset, wide);
         };
         fill[0].run();
         showLive(box, fill[0], () -> camera.shutterChoices.length + "/" + camera.isoChoices.length);

@@ -18,7 +18,8 @@ Android 10 or newer, ARM devices.
 
 - Bluetooth pairing, then live view over the camera's own Wi-Fi with auto-reconnect
 - Record control, exposure, white balance, colour mode, format, zoom and shooting modes
-- Manual HDR: 5 to 8 bracketed photos merged on the device, with a locked ISO and even spacing
+- Manual HDR: a 3-second countdown, then 5 to 8 bracketed photos merged on the device, with a locked
+  ISO and even spacing, and per-shot values that can be reset to default
 - Photo mode, aspect ratio, file type and timer
 - Top bar with ISO, shutter speed, applied LUT, battery and free space
 - Gimbal joystick, one-tap centre front or back, and position gauges
@@ -28,7 +29,7 @@ Android 10 or newer, ARM devices.
   it, the camera turns or zooms by itself while you walk
 - Face suggestions and subject tracking
 - Clean view that keeps the movement and zoom controls on screen
-- Gallery with playback, favorites, multi-select, download, share and delete; downloads continue in
+- Gallery with playback, favorites, multi-select, download, share and delete (saved HDR pictures included), and clearing the whole camera; downloads continue in
   the background with a notification
 - Monitor aids: thirds grid, level, histogram, zebra, focus peaking and false colour
 - Photo editor for JPEG and RAW: tone, colour, crop, detail, healing, brush and portrait tools

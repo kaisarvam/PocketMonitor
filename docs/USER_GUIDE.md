@@ -42,15 +42,16 @@ HDR in SuperPhoto, which works as before.
    - **Step between shots:** 0.5, 1, 1.5 (default) or 2 EV.
    - **ISO, locked for every shot:** ISO 100 has the least grain.
    - **Use this ISO in live view:** on or off.
-4. Put the camera on a tripod, tap the shutter and confirm.
-5. Keep the camera and the scene still until the app says the shots are taken. The app first waits
-   for the camera to settle, then takes each shot, reads them and merges them.
+4. Put the camera on a tripod and tap the shutter. After a 3-second countdown the shots start.
+5. Keep the camera and the scene still until the app says it is reading the shots.
 
 The result is kept on the device under **Saved files**. Once it is saved, the source shots of that
-HDR picture are removed from the camera. Other files are not touched. If the merge fails or you
+HDR picture are removed from the camera, at once or the next time you open the gallery. Other files
+are not touched. If the merge fails or you
 cancel, the source shots are kept.
 
 **Advanced: ISO and shutter per shot** lets you give the values of every shot yourself.
+**Reset to default values** goes back to the automatic ones.
 
 You can also select 2 to 8 JPEG photos of one scene in the gallery and choose **Merge to HDR**.
 
@@ -58,6 +59,7 @@ You can also select 2 to 8 JPEG photos of one scene in the gallery and choose **
 
 - Filter by videos, photos or favorites; select several to download, favorite or delete.
 - Deleting from the camera asks first and cannot be undone.
+- **Clear camera** erases every photo and video on the camera, after two confirmations.
 - Downloads continue in the background.
 - **On device** shows what you have saved, with or without the camera.
 

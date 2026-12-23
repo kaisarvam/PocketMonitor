@@ -9,6 +9,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 Version 1. See the [user guide](docs/USER_GUIDE.md).
 
 ### Added
+- Clear camera in the gallery: erases every file on the camera after two confirmations
+- Reset to default values for the per-shot ISO and shutter of Manual HDR
 - Manual HDR: 5 to 8 photos at one locked ISO, evenly spaced 0.5 to 2 stops apart (1.5 by default),
   merged on the device into one 4K JPEG
 - Per-shot ISO and shutter speed for Manual HDR, and an option to show that ISO in the live view
@@ -25,6 +27,7 @@ Version 1. See the [user guide](docs/USER_GUIDE.md).
 - The camera's part of a special move: it turns or zooms for you while you walk
 
 ### Changed
+- Manual HDR starts with a 3-second countdown after the shutter, with no card check before the shots
 - Video and photo settings are shown according to the shooting mode
 - Smoother, slower zoom from the joystick, slider and buttons
 - Smoother, slower gimbal movement with the joystick, drawn paths and special moves
@@ -32,6 +35,8 @@ Version 1. See the [user guide](docs/USER_GUIDE.md).
 - A compact move reminder at the bottom, clear of the picture
 
 ### Fixed
+- A file whose number the camera does not give no longer stops the others from being deleted
+- Select all and Delete in the gallery also deletes merged HDR pictures, after one confirmation
 - Nothing the app sends can push the gimbal against the ends of its travel
 
 ### Known issues

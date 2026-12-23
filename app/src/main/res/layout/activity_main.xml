@@ -898,6 +898,16 @@
         </LinearLayout>
 
         <Button
+            android:id="@+id/galleryClear"
+            style="@style/Chip"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="16dp"
+            android:layout_marginEnd="112dp"
+            android:text="Clear camera"
+            android:textColor="#FF6B6B"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/gallerySelect"
             style="@style/Chip"
             android:layout_gravity="top|end"

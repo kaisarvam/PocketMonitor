@@ -1,6 +1,7 @@
 package com.pocketmonitor.app;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -13,14 +14,19 @@ public class HdrCaptureTest {
         return "/DCIM/DJI_001/DJI_20261223010000_00" + number + "_D.JPG";
     }
 
-    @Test public void onlyCertainlyNewShotsMayBeDeleted() {
-        List<String> before = Arrays.asList(file(24), file(25));
-        List<String> three = Arrays.asList(file(26), file(27), file(28));
-        assertTrue(HdrCapture.certain(three, 3, before));
-        // A shot missing, an unreadable card list, or an older file among them: keep everything.
-        assertFalse(HdrCapture.certain(three.subList(0, 2), 3, before));
-        assertFalse(HdrCapture.certain(three, 3, Arrays.asList()));
-        assertFalse(HdrCapture.certain(Arrays.asList(file(23), file(26), file(27)), 3, before));
+    private static String taken(int number, int second) {
+        return String.format(java.util.Locale.ROOT, "DCIM/DJI_001/DJI_202612231903%02d_%04d_D.JPG", second, number);
+    }
+
+    @Test public void theNewShotsAreTheNewestOnesEvenlyApart() {
+        java.util.List<String> photos = Arrays.asList(taken(23, 1), taken(24, 20), taken(25, 25), taken(26, 29));
+        assertEquals(photos.subList(1, 4), HdrCapture.ours(photos, 3));
+    }
+
+    @Test public void anEarlierPhotoIsNotTakenForAMissingShot() {
+        java.util.List<String> photos = Arrays.asList(taken(23, 1), taken(24, 20), taken(25, 25));
+        assertEquals(photos.subList(1, 3), HdrCapture.ours(photos, 3));
+        assertEquals(Arrays.asList(), HdrCapture.ours(Arrays.asList(), 3));
     }
 
     @Test public void onlyMergedPicturesAreMarkedHdr() {

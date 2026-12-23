@@ -125,6 +125,7 @@ final class Gallery {
     private boolean open;
     /** Listing the files kept on this device, not the camera's. */
     private boolean local;
+    private boolean clearing;
     /** A file was downloaded to be edited: show the edit menu once it is on screen. */
     private boolean editWhenShown;
     private int counter = 1;
@@ -254,6 +255,11 @@ final class Gallery {
                 }
             }
             clearSelection();
+        });
+        screen.findViewById(R.id.galleryClear).setOnClickListener(v -> {
+            if (deleting.isEmpty() && !local) {
+                confirmClear();
+            }
         });
         screen.findViewById(R.id.gallerySelect).setOnClickListener(v -> {
             selecting = true;
@@ -442,31 +448,52 @@ final class Gallery {
                         + " here. Nothing on the camera is touched.")
                 .setPositiveButton("Delete", (dialog, which) -> {
                     video.stopPlayback();
-                    int failed = 0;
-                    for (Media.Item item : chosen) {
-                        try {
-                            context.getContentResolver().delete(Uri.parse(item.uri), null, null);
-                        } catch (RuntimeException e) {
-                            // Saved by an earlier install: Android will not let this one remove it.
-                            Log.w(TAG, "not deleted", e);
-                            failed++;
-                        }
-                    }
-                    if (local) {
-                        openSaved();
-                    } else {
-                        selected.clear();
-                        selecting = false;
-                        addMerged();
-                        showGrid();
-                        applyFilter();
-                    }
-                    if (failed > 0) {
-                        android.widget.Toast.makeText(context, failed + " could not be deleted here. Use the"
-                                + " device's own gallery.", android.widget.Toast.LENGTH_LONG).show();
-                    }
+                    removeSaved(chosen);
                 })
                 .setNegativeButton("Cancel", null));
+    }
+
+    private void removeSaved(List<Media.Item> chosen) {
+        List<Media.Item> files = new ArrayList<>(chosen);
+        if (!local) {
+            // The camera's list shows the newest merge of a set only; earlier ones would take its place.
+            java.util.Set<String> merged = new java.util.HashSet<>();
+            java.util.Set<String> picked = new java.util.HashSet<>();
+            for (Media.Item item : chosen) {
+                picked.add(item.uri);
+                if (isMerged(item.name())) {
+                    merged.add(item.name().replaceFirst(" \\(\\d+\\)", ""));
+                }
+            }
+            for (Media.Item item : savedFiles(null)) {
+                if (!picked.contains(item.uri) && merged.contains(item.name().replaceFirst(" \\(\\d+\\)", ""))) {
+                    files.add(item);
+                }
+            }
+        }
+        int failed = 0;
+        for (Media.Item item : files) {
+            try {
+                context.getContentResolver().delete(Uri.parse(item.uri), null, null);
+            } catch (RuntimeException e) {
+                // Saved by an earlier install: Android will not let this one remove it.
+                Log.w(TAG, "not deleted", e);
+                failed++;
+            }
+        }
+        if (local) {
+            openSaved();
+        } else {
+            selected.clear();
+            selecting = false;
+            addMerged();
+            showGrid();
+            applyFilter();
+        }
+        if (failed > 0) {
+            android.widget.Toast.makeText(context, failed + " could not be deleted here. Use the"
+                    + " device's own gallery.", android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void share(Media.Item item) {
@@ -672,6 +699,8 @@ final class Gallery {
         }
         screen.findViewById(R.id.gallerySelect).setVisibility(
                 !selecting && previewing == null && !items.isEmpty() ? View.VISIBLE : View.GONE);
+        screen.findViewById(R.id.galleryClear).setVisibility(!local && !selecting && previewing == null
+                && group == null && !items.isEmpty() ? View.VISIBLE : View.GONE);
         boolean connected = camera.network() != null;
         if (previewing == null) {
             back.setText(selecting ? "✕  Cancel" : group != null ? "‹  All files" : connected ? "Live view" : "Back");
@@ -785,6 +814,7 @@ final class Gallery {
         lutRequest++;
         Transfers.watch(null);
         deleting.clear();
+        clearing = false;
         main.removeCallbacksAndMessages(null);
         video.stopPlayback();
         picture.setImageBitmap(null);
@@ -883,39 +913,93 @@ final class Gallery {
         if (chosen.isEmpty()) {
             return;
         }
-        long here = chosen.stream().filter(item -> item.saved).count();
-        if (here == chosen.size()) {
-            deleteSaved(chosen);
-            return;
+        // Merged HDR pictures are on this device and everything else on the camera; one selection may hold both.
+        List<Media.Item> here = new ArrayList<>();
+        List<Media.Item> there = new ArrayList<>();
+        for (Media.Item item : chosen) {
+            (item.saved ? here : there).add(item);
         }
-        if (here > 0) {
-            android.widget.Toast.makeText(context, "Delete merged HDR photos separately: they are on this"
-                    + " device, the others are on the camera.", android.widget.Toast.LENGTH_LONG).show();
+        if (there.isEmpty()) {
+            deleteSaved(here);
             return;
         }
         List<Media.Item> sure = new ArrayList<>();
-        for (Media.Item item : chosen) {
+        for (Media.Item item : there) {
             if (item.handle != 0) {
                 sure.add(item);
             }
         }
-        if (sure.size() < chosen.size()) {
+        int unsure = there.size() - sure.size();
+        if (sure.isEmpty() && here.isEmpty()) {
             CameraControls.present(new android.app.AlertDialog.Builder(context)
                     .setTitle("Delete it on the camera")
-                    .setMessage("The camera's number for " + (chosen.size() == 1 ? "this file" : "one of these files")
-                            + " could not be checked, so the app will not delete it. Please delete it on the"
-                            + " camera's own screen.")
+                    .setMessage("The camera's number for " + (there.size() == 1 ? "this file" : "these files")
+                            + " could not be checked, so the app will not delete "
+                            + (there.size() == 1 ? "it. Please delete it" : "them. Please delete them")
+                            + " on the camera's own screen.")
                     .setNegativeButton("Close", null));
             return;
         }
-        String what = sure.size() == 1 ? label(sure.get(0).name()) : sure.size() + " files";
+        String left = unsure == 0 ? "" : "\n\n" + unsure + (unsure == 1 ? " file" : " files")
+                + " will stay: the camera's number for " + (unsure == 1 ? "it" : "them") + " could not be checked.";
+        int count = sure.size() + here.size();
+        String what = count == 1 ? label((sure.isEmpty() ? here : sure).get(0).name()) : count + " files";
         CameraControls.present(new android.app.AlertDialog.Builder(context)
                 .setTitle("Delete " + what + "?")
-                .setMessage("This erases " + (sure.size() == 1 ? "it" : "them")
-                        + " from the camera for good. It cannot be undone. Copies already downloaded to this"
-                        + " device are kept.")
-                .setPositiveButton("Delete", (dialog, which) -> delete(sure))
+                .setMessage(here.isEmpty()
+                        ? "This erases " + (sure.size() == 1 ? "it" : "them") + " from the camera for good. It"
+                                + " cannot be undone. Copies already downloaded to this device are kept." + left
+                        : "This erases " + sure.size() + (sure.size() == 1 ? " file" : " files")
+                                + " from the camera and " + here.size() + " HDR "
+                                + (here.size() == 1 ? "picture" : "pictures") + " saved on this device, for good."
+                                + " It cannot be undone. Other copies downloaded to this device are kept."
+                        + left)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    if (!here.isEmpty()) {
+                        removeSaved(here);
+                    }
+                    delete(sure);
+                })
                 .setNegativeButton("Cancel", null));
+    }
+
+    /** Every photo and video on the camera, asked for twice as nothing brings them back. */
+    private void confirmClear() {
+        CameraControls.present(new android.app.AlertDialog.Builder(context)
+                .setTitle("Clear the camera?")
+                .setMessage("This erases every photo and video on the camera, on the memory card and in its own"
+                        + " storage, including files not shown here. Files saved on this device are kept.")
+                .setPositiveButton("Continue", (first, which) -> CameraControls.present(
+                        new android.app.AlertDialog.Builder(context)
+                                .setTitle("Erase everything on the camera?")
+                                .setMessage("This cannot be undone. Anything you have not downloaded is lost.")
+                                .setPositiveButton("Erase everything", (second, again) -> {
+                                    clearing = true;
+                                    clearNext();
+                                })
+                                .setNegativeButton("Cancel", null)))
+                .setNegativeButton("Cancel", null));
+    }
+
+    /** The camera lists only its newest files, so clearing goes round until none that it can delete is left. */
+    private void clearNext() {
+        List<Media.Item> next = new ArrayList<>();
+        int unsure = 0;
+        for (Media.Item item : all) {
+            if (!item.saved && item.handle != 0) {
+                next.add(item);
+            } else if (!item.saved) {
+                unsure++;
+            }
+        }
+        if (next.isEmpty()) {
+            clearing = false;
+            android.widget.Toast.makeText(context, unsure == 0 ? "The camera is clear."
+                    : unsure + " could not be deleted from here. Delete them on the camera's own screen.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        delete(next);
     }
 
     private void delete(List<Media.Item> chosen) {
@@ -963,6 +1047,11 @@ final class Gallery {
                 : "The camera did not delete " + (deleting.size() - gone) + " of " + deleting.size() + " files";
         deleting.clear();
         applyFilter();
+        if (clearing && gone > 0) {
+            clearNext();
+            return;
+        }
+        clearing = false;
         android.widget.Toast.makeText(context, result, android.widget.Toast.LENGTH_LONG).show();
     }
 
@@ -1018,6 +1107,7 @@ final class Gallery {
         back.setText("Back");
         screen.findViewById(R.id.galleryFilters).setVisibility(View.GONE);
         screen.findViewById(R.id.gallerySelect).setVisibility(View.GONE);
+        screen.findViewById(R.id.galleryClear).setVisibility(View.GONE);
         screen.findViewById(R.id.gallerySource).setVisibility(View.GONE);
         editWhenShown = false;
         TextView note = screen.findViewById(R.id.galleryNote);

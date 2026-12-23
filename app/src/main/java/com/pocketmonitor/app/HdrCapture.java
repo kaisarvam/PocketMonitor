@@ -8,6 +8,7 @@ import android.net.Network;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.provider.MediaStore;
 
 import com.pocketmonitor.app.protocol.CameraSettings;
@@ -41,7 +42,7 @@ final class HdrCapture {
 
         Network network();
 
-        /** Live view stops while the camera lists its files. */
+        /** The camera has been switched to its files and back, so the live view pauses. */
         void browsing(boolean on);
 
         /** What is happening, to show over the live view; null to take it away. */
@@ -52,8 +53,8 @@ final class HdrCapture {
     }
 
     private static final String PREFS = "hdr";
-    /** How long after reading the card the camera needs to be still again. */
-    private static final int SETTLE_MS = 6_000;
+    /** The countdown after the shutter; a longer camera timer is used instead. */
+    private static final int COUNTDOWN_S = 3;
     /** ISO indexes: 3 is ISO 100, each step doubles. */
     static final int LOWEST_ISO = 3;
 
@@ -64,6 +65,8 @@ final class HdrCapture {
     private final Media.Assembler assembler = new Media.Assembler();
     private boolean busy;
     private boolean listing;
+    /** Whether the camera was switched to its files for the listing. */
+    private boolean viewing;
     private volatile int run;
     private int counter = 64;
     private Runnable restore;
@@ -222,6 +225,18 @@ final class HdrCapture {
                 .putInt("own_iso_" + shot, isoIndex).putInt("own_shutter_" + shot, shutter).apply();
     }
 
+    /** Forgets the user's values, so every shot starts again from the automatic ones. */
+    static void resetOwn(Context context) {
+        android.content.SharedPreferences.Editor edit =
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        for (int i = 0; i < MOST_SHOTS; i++) {
+            edit.remove("own_iso_" + i).remove("own_shutter_" + i);
+        }
+        edit.apply();
+    }
+
+    static final int MOST_SHOTS = 8;
+
     /** Two shots brighter than normal, the normal one and two darker at the least. */
     static final int FEWEST = 5;
 
@@ -332,46 +347,34 @@ final class HdrCapture {
                 }
             });
         };
-        countdown(mine, timer / 1000, () -> {
-            host.show("HDR · checking the card…", true);
-            list(mine, listed -> {
-                leaveListing();
-                List<String> before = new ArrayList<>();
-                for (Media.Item item : listed) {
-                    before.add(item.path);
+        // Nothing is read from the card first: that closes the camera and opens it again, just when the
+        // shots should start.
+        countdown(mine, Math.max(COUNTDOWN_S, timer / 1000), () -> {
+            host.show("HDR shot 1 of " + shots + " · hold still", true);
+            // RAW alone cannot be merged here, and a timer would slow every shot.
+            if (storage == 0) {
+                host.send(CameraSettings.photoStorage(1));
+            }
+            later(300, () -> {
+                if (timer > 0) {
+                    host.send(CameraSettings.photoTimer(0));
                 }
-                // RAW alone cannot be merged here, and a timer would slow every shot.
-                if (storage == 0) {
-                    host.send(CameraSettings.photoStorage(1));
+            });
+            later(600, () -> {
+                if (exact) {
+                    host.send(CameraSettings.exposureMode(CameraSettings.MANUAL));
                 }
-                later(300, () -> {
-                    if (timer > 0) {
-                        host.send(CameraSettings.photoTimer(0));
+            });
+            later(900, () -> {
+                // The user's own values are one setting a shot; otherwise the shots are spaced evenly.
+                double[] each = steps;
+                if (own != null) {
+                    each = new double[shots];
+                    for (int i = 0; i < shots; i++) {
+                        each[i] = i;
                     }
-                });
-                later(600, () -> {
-                    if (exact) {
-                        host.send(CameraSettings.exposureMode(CameraSettings.MANUAL));
-                    }
-                });
-                later(900, () -> {
-                    if (mine == run) {
-                        host.show("HDR · letting the camera settle…", true);
-                    }
-                });
-                // Reading the card swings the camera away from the scene and back. A shot taken before it is
-                // still again is smeared, and nothing can put that right afterwards.
-                later(SETTLE_MS, () -> whenStill(mine, pose(), 0, 0, () -> {
-                    // The user's own values are one setting a shot; otherwise the shots are spaced evenly.
-                    double[] each = steps;
-                    if (own != null) {
-                        each = new double[shots];
-                        for (int i = 0; i < shots; i++) {
-                            each[i] = i;
-                        }
-                    }
-                    shoot(mine, each, 0, exposure, before);
-                }));
+                }
+                shoot(mine, each, 0, exposure);
             });
         });
     }
@@ -384,7 +387,7 @@ final class HdrCapture {
             then.run();
             return;
         }
-        host.show("HDR in " + seconds + " s", true);
+        host.show("HDR in " + seconds + " s · keep the camera still", true);
         main.postDelayed(() -> countdown(mine, seconds - 1, then), 1_000);
     }
 
@@ -447,35 +450,6 @@ final class HdrCapture {
         }
     }
 
-    /** Runs {@code then} once the gimbal has not moved for three seconds, or after twenty at the most. */
-    private void whenStill(int mine, float[] was, int still, int waited, Runnable then) {
-        if (mine != run) {
-            return;
-        }
-        if (still >= 6 || waited >= 40) {
-            then.run();
-            return;
-        }
-        later(500, () -> {
-            float[] now = pose();
-            boolean same = Math.abs(now[0] - was[0]) <= 0.2f && Math.abs(now[1] - was[1]) <= 0.2f
-                    && Math.abs(now[2] - was[2]) <= 0.2f;
-            whenStill(mine, now, same ? still + 1 : 0, waited + 1, then);
-        });
-    }
-
-    /** Where the gimbal points; a value the camera has not told stays the same, so it holds nothing up. */
-    private float[] pose() {
-        CameraStatus status = host.status();
-        float[] pose = status == null ? new float[3] : new float[] {status.yawRaw, status.tilt, status.roll};
-        for (int i = 0; i < pose.length; i++) {
-            if (Float.isNaN(pose[i])) {
-                pose[i] = 0;
-            }
-        }
-        return pose;
-    }
-
     /** How far above normal the brightest of the evenly spaced shots is, in thirds of a stop. */
     static double top(int shots, double step) {
         return (shots - 1) / 2 * step;
@@ -496,7 +470,7 @@ final class HdrCapture {
         return steps;
     }
 
-    private void shoot(int mine, double[] steps, int index, Exposure exposure, List<String> before) {
+    private void shoot(int mine, double[] steps, int index, Exposure exposure) {
         if (mine != run) {
             return;
         }
@@ -505,7 +479,7 @@ final class HdrCapture {
             restore.run();
             later(1_200, () -> {
                 if (mine == run) {
-                    collect(mine, steps.length, before, 2);
+                    collect(mine, steps.length, true, 2);
                 }
             });
             return;
@@ -517,7 +491,7 @@ final class HdrCapture {
                 return;
             }
             host.send(CameraSettings.takePhoto(false));
-            later(3_500, () -> shoot(mine, steps, index + 1, exposure, before));
+            later(3_500, () -> shoot(mine, steps, index + 1, exposure));
         });
     }
 
@@ -538,12 +512,13 @@ final class HdrCapture {
 
     /**
      * Everything the camera lists. It sometimes answers an empty listing the first time, so asks twice.
-     * The camera stays on its file list until {@link #leaveListing}.
+     * A quiet listing asks while the camera stays as it is. Otherwise the camera is switched to its files,
+     * which closes and reopens it, and stays there until {@link #leaveListing}.
      */
-    private void list(int mine, Consumer<List<Media.Item>> then) {
-        boolean entering = !listing;
+    private void list(int mine, boolean quiet, Consumer<List<Media.Item>> then) {
         listing = true;
-        if (entering) {
+        if (!quiet && !viewing) {
+            viewing = true;
             host.browsing(true);
             host.send(Media.playback(true));
         }
@@ -557,11 +532,12 @@ final class HdrCapture {
             host.send(Media.list(counter++ & 0x7F, false));
             host.send(Media.trigger());
             host.send(Media.list(counter++ & 0x7F, true));
-            later(4_000, () -> {
+            later(quiet ? 2_500 : 4_000, () -> {
                 if (mine != run) {
                     return;
                 }
                 List<Media.Item> found = assembler.items();
+                Log.i("HdrCapture", "listing " + (quiet ? "quiet" : "in file view") + ": " + found.size());
                 if (found.isEmpty() && ++tries[0] < 2) {
                     ask[0].run();
                     return;
@@ -569,12 +545,13 @@ final class HdrCapture {
                 then.accept(found);
             });
         };
-        later(1_000, ask[0]);
+        later(quiet ? 100 : 1_000, ask[0]);
     }
 
     private void leaveListing() {
-        if (listing) {
-            listing = false;
+        listing = false;
+        if (viewing) {
+            viewing = false;
             host.send(Media.playback(false));
             host.browsing(false);
         }
@@ -590,55 +567,79 @@ final class HdrCapture {
         return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
-    /**
-     * Whether the found files are certainly the shots just taken: as many as were asked for, and all
-     * numbered after everything that was on the card. Only then may they be deleted.
-     */
-    static boolean certain(List<String> taken, int count, List<String> before) {
-        if (before.isEmpty() || taken.size() != count) {
-            return false;
+    /** When a file was taken by the camera's clock, from a name such as DJI_20261223190350_0104_D.JPG, or -1. */
+    static long seconds(String path) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("_(\\d{14})_[^/]*$").matcher(path);
+        if (!m.find()) {
+            return -1;
         }
-        int last = -1;
-        for (String path : before) {
-            last = Math.max(last, number(path));
+        try {
+            return java.time.LocalDateTime
+                    .parse(m.group(1), java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                    .toEpochSecond(java.time.ZoneOffset.UTC);
+        } catch (java.time.format.DateTimeParseException e) {
+            return -1;
         }
-        for (String path : taken) {
-            if (number(path) <= last || before.contains(path)) {
-                return false;
-            }
-        }
-        return last >= 0;
     }
 
-    private void collect(int mine, int count, List<String> before, int tries) {
-        list(mine, listed -> {
-            leaveListing();
-            List<String> after = new ArrayList<>();
+    /**
+     * The shots just taken, from JPEG paths in the order they were taken: the newest ones that are numbered one
+     * after another and as far apart in time as the shots are. An earlier photo is not, so it is never taken for
+     * one of them, and fewer than {@code count} means some shot is missing.
+     */
+    static List<String> ours(List<String> photos, int count) {
+        if (photos.isEmpty()) {
+            return new ArrayList<>();
+        }
+        int from = photos.size() - 1;
+        while (from > 0 && photos.size() - from < count) {
+            String earlier = photos.get(from - 1);
+            String later = photos.get(from);
+            long gap = seconds(later) - seconds(earlier);
+            if (number(earlier) != number(later) - 1 || gap < 3 || gap > 7) {
+                break;
+            }
+            from--;
+        }
+        return new ArrayList<>(photos.subList(from, photos.size()));
+    }
+
+    private void collect(int mine, int count, boolean quiet, int tries) {
+        list(mine, quiet, listed -> {
+            HdrSets sets = new HdrSets(context);
+            List<String> photos = new ArrayList<>();
             for (Media.Item item : listed) {
-                if (isJpeg(item) && !before.contains(item.path)) {
-                    after.add(item.path);
+                // Shots of an earlier HDR picture may still be on the card.
+                if (isJpeg(item) && sets.of(item.name()) == null) {
+                    photos.add(item.path);
                 }
             }
             // File names carry the time and number, so this is the order they were taken in.
-            after.sort(Comparator.comparing((String path) -> path.substring(path.lastIndexOf('/') + 1)));
-            if (after.size() < count && tries > 1) {
-                later(2_000, () -> collect(mine, count, before, tries - 1));
-                return;
+            photos.sort(Comparator.comparing((String path) -> path.substring(path.lastIndexOf('/') + 1)));
+            List<String> taken = ours(photos, count);
+            if (taken.size() < count) {
+                if (tries > 1) {
+                    later(2_000, () -> collect(mine, count, quiet, tries - 1));
+                    return;
+                }
+                if (quiet) {
+                    collect(mine, count, false, 2);
+                    return;
+                }
             }
-            if (after.size() < 2) {
+            leaveListing();
+            if (taken.size() < 2) {
                 finish("HDR failed: the camera did not list the new photos.");
                 return;
             }
-            boolean sure = certain(after, count, before);
-            List<String> taken = new ArrayList<>(after.subList(Math.max(0, after.size() - count), after.size()));
-            later(1_000, () -> merge(mine, taken, host.network(), sure));
+            later(1_000, () -> merge(mine, taken, host.network(), taken.size() == count));
         });
     }
 
     /** Deletes the originals, then lists again, as only that shows what the camera really did. */
     private void remove(int mine, List<String> names) {
         host.show("HDR saved · removing the original shots…", false);
-        list(mine, listed -> {
+        list(mine, true, listed -> {
             long wait = 0;
             for (Media.Item item : listed) {
                 if (names.contains(item.name()) && item.handle != 0) {
@@ -650,7 +651,7 @@ final class HdrCapture {
                     wait += 700;
                 }
             }
-            later(wait + 1_500, () -> list(mine, left -> {
+            later(wait + 1_500, () -> list(mine, true, left -> {
                 java.util.Set<String> still = new java.util.HashSet<>();
                 for (Media.Item item : left) {
                     still.add(item.name());
@@ -665,6 +666,7 @@ final class HdrCapture {
                         sets.removed(name);
                     }
                 }
+                leaveListing();
                 finish(kept == 0 ? "HDR saved in Saved files. The originals were removed."
                         : "HDR saved. The originals will be removed when you open the gallery.");
             }));
