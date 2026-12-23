@@ -2,7 +2,9 @@
 
 # Pocket Monitor 2.1
 
-**A monitor and remote for the DJI Osmo Pocket 4 Pro, for Android phones and tablets.**
+**A monitor and remote for the DJI Osmo Pocket 4P (Pocket 4 Pro), for Android phones and tablets.**
+
+**Made for the Pocket 4P only.** It has not been tested with the Pocket 4, Pocket 3 or any other camera.
 
 [![Build](https://github.com/kaisarvam/PocketMonitor/actions/workflows/build.yml/badge.svg)](https://github.com/kaisarvam/PocketMonitor/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/kaisarvam/PocketMonitor)](https://github.com/kaisarvam/PocketMonitor/releases/latest)
@@ -123,7 +125,7 @@ On Windows use `.\gradlew.bat`. The APK is written to `app/build/outputs/apk/deb
 
 ## Known limitations
 
-- Tested with one camera (Osmo Pocket 4 Pro), one tablet (Xiaomi Mi Pad 6) and one phone (Galaxy S24 Ultra).
+- Made for the Osmo Pocket 4P; tested with one Pocket 4P, one tablet (Xiaomi Mi Pad 6) and one phone (Galaxy S24 Ultra).
 - The camera picture is 16:9, so wider screens show black at its sides.
 - Manual HDR and Super Resolution need a tripod and a still scene. HDR has not been retested since the latest
   exposure change.
