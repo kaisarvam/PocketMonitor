@@ -32,6 +32,12 @@ Draw a path and the gimbal follows the line; **Loop** retraces it on the way bac
 the camera sees and where you move. **In the app** shows which buttons and sticks to use, one touch at a time.
 **Use while filming** keeps the instructions under the top bar of the live view.
 
+- Drag across the shot to move through it by hand; tap it to enlarge it, and tap again to go back.
+- The arrows step back and forward, and **½ speed** slows the animation down.
+- **Read aloud** speaks each step with the phone's voice, in English.
+- **Mark learnt** ticks a move off. The buttons at the top list only Easy, Practice, Hand-held or still
+  to learn moves.
+
 ## Without the camera
 
 The first screen's **Offline** row opens Special moves, your saved files (view, edit, merge and share) and

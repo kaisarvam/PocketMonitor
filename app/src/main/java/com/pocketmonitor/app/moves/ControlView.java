@@ -85,6 +85,8 @@ public final class ControlView extends View {
         finger(canvas);
     }
 
+    private final Figure figure = new Figure();
+
     private void picture(Canvas canvas, Controls.State s) {
         fill(0xFF31435E);
         canvas.drawRect(0, 0, wide, tall, paint);
@@ -98,12 +100,7 @@ public final class ControlView extends View {
         float big = s.zoom == 1 ? 1f : s.zoom == 3 ? 1.35f : 1.6f;
         canvas.save();
         canvas.scale(big, big, 720, 480);
-        fill(0xFF5B78C4);
-        canvas.drawRoundRect(690, 520, 750, 650, 20, 20, paint);
-        fill(ACCENT);
-        canvas.drawRoundRect(668, 390, 772, 540, 36, 36, paint);
-        fill(0xFFF1C9A5);
-        canvas.drawCircle(720, 345, 42, paint);
+        figure.draw(canvas, 720, 652, 352, 0, 0, 0); // the same person as in the shot
         canvas.restore();
         if (s.tracking || (action.gesture == Controls.Gesture.DRAG_BOX && share > 0.2)) {
             float grown = s.tracking ? 1f : (float) Math.min(1, (share - 0.2) / 0.5);

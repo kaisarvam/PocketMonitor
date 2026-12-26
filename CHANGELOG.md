@@ -2,6 +2,23 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.2] - 2026-12-26
+
+### Added
+- Tutorials can read each step aloud with the phone's voice, waiting for it before moving on
+- Drag across a tutorial's picture to move through the shot by hand, or tap it to enlarge it
+- Mark moves as learnt, see the count, and list Easy, Practice, Hand-held or still-to-learn moves
+- Previous and next step buttons and half speed
+- The guide reopens on the move last chosen
+
+### Changed
+- A new person in the tutorial pictures, seen from the front, side and back and walking with the move
+- Sky, hills, fuller trees, distance and zoom readout and a progress bar in the shot
+- Arrows and Start and Stop marks on the route map, drawn closer for short moves
+
+### Fixed
+- "Special moves" and "JPEG+RAW" wrapped onto two lines on some phones
+
 ## [2.1] - 2026-12-24
 
 ### Added

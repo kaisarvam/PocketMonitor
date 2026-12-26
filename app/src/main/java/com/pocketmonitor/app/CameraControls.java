@@ -1085,6 +1085,9 @@ final class CameraControls {
             for (int value : values) {
                 TextView item = option(label.apply(value), value == current, R.drawable.bg_option_flat,
                         v -> chosen.accept(value));
+                // A narrow segment keeps a long name such as JPEG+RAW on one line.
+                item.setPadding(dp(2), item.getPaddingTop(), dp(2), item.getPaddingBottom());
+                item.setMaxLines(1);
                 bar.addView(item, new LinearLayout.LayoutParams(0, dp(38), 1));
             }
             box.addView(bar);

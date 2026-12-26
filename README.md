@@ -21,9 +21,15 @@
 Live view, camera and gimbal control, HDR and Super Resolution photos, 60 filming tutorials, a gallery,
 a photo editor and colour grading with LUTs. Written in plain Java.
 
-*Screenshots are from a phone (Galaxy S24 Ultra), with demo values; flat colours stand in for the camera picture and photos.*
+*Screenshots are from phones, with demo values; flat colours stand in for the camera picture and photos.*
 
 > This is an independent project. It is not affiliated with or endorsed by DJI.
+
+## New in 2.2
+
+- **Better tutorials:** a new animated character, richer scenes and clearer route maps.
+- **Hands free:** the steps can be read aloud while you practise.
+- **Study your way:** drag through a shot, tap to enlarge it, slow it down, and mark the moves you have learnt.
 
 ## New in 2.1
 
@@ -71,7 +77,7 @@ Resolution (Beta) and full-detail viewing.
 | 60 special moves | App guides |
 | :---: | :---: |
 | <img src="docs/screenshots/tutorial.jpg" alt="Special move tutorial"> | <img src="docs/screenshots/guides.jpg" alt="App guides"> |
-| What the camera sees, where you walk, and each step | Short animations for every mode and setting |
+| What the camera sees, where you walk, and each step, read aloud if you like | Short animations for every mode and setting |
 
 <img src="docs/screenshots/walkthrough.jpg" alt="Which buttons to press" width="70%">
 

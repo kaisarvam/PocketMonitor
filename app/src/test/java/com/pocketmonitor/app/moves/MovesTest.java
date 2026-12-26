@@ -106,4 +106,14 @@ public class MovesTest {
             assertEquals(1, end.progress, 0.001);
         }
     }
+
+    @Test public void draggingLandsOnTheSamePlaceInTheMove() {
+        for (Move move : Moves.ALL) {
+            for (double share = 0; share <= 1; share += 0.05) {
+                Timeline at = Timeline.at(move, Timeline.timeAt(move, share));
+                assertEquals(share < 0.5 ? 1 : 2, at.step);
+                assertEquals(share, at.progress, 0.002);
+            }
+        }
+    }
 }

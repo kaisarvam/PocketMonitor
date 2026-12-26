@@ -62,8 +62,33 @@ public final class MoveGuide {
     /** True while the tutorial shows the app's buttons rather than the shot. */
     private boolean inApp;
     private int shownAction = -1;
-    private long started;
-    private long pausedAt = -1;
+    /** How far into the tutorial the animation is, and when that was last moved on. */
+    private double position;
+    private long ticked;
+    private boolean paused;
+    /** True to play at half speed, for following along. */
+    private boolean slow;
+    private final Button pace;
+
+    private final android.content.SharedPreferences saved;
+    /** Names of the moves the operator has marked as learnt. */
+    private final java.util.Set<String> learnt;
+    private final Voice voice;
+    private final Button aloud;
+    private boolean speaking;
+    /** The step already read out, so it is read once. */
+    private String said = "";
+    private final TextView heading;
+    private final Button mark;
+    private final List<TextView> groups = new ArrayList<>();
+    private final Button[] filters = new Button[FILTERS.length];
+    private int filter;
+    private static final String[] FILTERS = {"All", "Easy", "Practice", "Hand-held", "To learn"};
+    /** True while the shot fills the space of the map and the words. */
+    private boolean large;
+    private final List<View> besideShot = new ArrayList<>();
+    private float pressedAt;
+    private boolean scrubbing;
     private int reminderStep;
 
     private final Runnable frame = this::tick;
@@ -76,6 +101,20 @@ public final class MoveGuide {
     public MoveGuide(Activity activity, ViewGroup root, View below, FrameLayout live) {
         this.activity = activity;
         this.live = live;
+        saved = activity.getSharedPreferences("moves", android.content.Context.MODE_PRIVATE);
+        learnt = new java.util.HashSet<>(saved.getStringSet("learnt", java.util.Collections.emptySet()));
+        speaking = saved.getBoolean("voice", false);
+        voice = new Voice(activity, () -> {
+            speaking = false;
+            showVoice();
+            android.widget.Toast.makeText(activity, "This device has no voice installed to read with.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        });
+        for (Move choice : Moves.ALL) {
+            if (choice.name.equals(saved.getString("last", ""))) {
+                move = choice;
+            }
+        }
 
         screen = new FrameLayout(activity);
         screen.setBackgroundColor(0xFF0D0E12);
@@ -89,9 +128,32 @@ public final class MoveGuide {
 
         LinearLayout header = box(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView heading = label("", phone() ? 17 : 22, 0xFFFFFFFF);
-        Icons.set(heading, R.drawable.ic_moves, "Special moves \u00b7 " + Moves.ALL.length + " tutorials");
+        heading = label("", phone() ? 15 : 19, 0xFFFFFFFF);
+        heading.setSingleLine(true);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        for (int i = 0; i < FILTERS.length; i++) {
+            int index = i;
+            filters[i] = button(FILTERS[i], v -> filter(index));
+            filters[i].setTextSize(13);
+            filters[i].setPadding(dp(11), 0, dp(11), 0);
+            header.addView(filters[i], margins(new LinearLayout.LayoutParams(-2, dp(phone() ? 32 : 40)), 0, 0, 5, 0));
+        }
+        aloud = button("Read aloud", R.drawable.ic_audio, v -> {
+            speaking = !speaking;
+            saved.edit().putBoolean("voice", speaking).apply();
+            said = "";
+            if (!speaking) {
+                voice.stop();
+            } else if (paused) {
+                togglePause();
+            } else {
+                run();
+            }
+            showVoice();
+        });
+        aloud.setTextSize(13);
+        header.addView(aloud, margins(new LinearLayout.LayoutParams(-2, dp(phone() ? 32 : 40)), 7, 0, 7, 0));
         header.addView(button("Close", R.drawable.ic_close, v -> close()), new LinearLayout.LayoutParams(-2, dp(phone() ? 34 : 44)));
         column.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
@@ -111,8 +173,9 @@ public final class MoveGuide {
                 group.setLetterSpacing(0.08f);
                 group.setPadding(dp(6), dp(i == 0 ? 0 : 10), 0, dp(6));
                 list.addView(group);
+                groups.add(group);
             }
-            Button item = button((i + 1) + "  " + choice.name, v -> choose(choice));
+            Button item = button("", v -> choose(choice));
             item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             item.setMaxLines(1);
             item.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -135,12 +198,16 @@ public final class MoveGuide {
 
         shotViews = box(LinearLayout.VERTICAL);
         middle.addView(shotViews, margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 8, 0, 0));
-        shotViews.addView(label("What your camera sees", 12, 0xB3FFFFFF));
+        shotViews.addView(label("What your camera sees  \u00b7  drag to move through it, tap to enlarge", 12, 0xB3FFFFFF));
         picture = new MoveView(activity, false);
         shotViews.addView(framed(picture), margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 4, 0, 8));
-        shotViews.addView(label("Where you move", 12, 0xB3FFFFFF));
+        TextView where = label("Where you move", 12, 0xB3FFFFFF);
+        shotViews.addView(where);
         map = new MoveView(activity, true);
         shotViews.addView(framed(map), margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, 4, 0, 0));
+        besideShot.add(where);
+        besideShot.add(map);
+        picture.setOnTouchListener(this::scrub);
 
         appViews = box(LinearLayout.VERTICAL);
         appViews.setGravity(Gravity.CENTER);
@@ -156,6 +223,7 @@ public final class MoveGuide {
 
         LinearLayout right = box(LinearLayout.VERTICAL);
         body.addView(right, margins(new LinearLayout.LayoutParams(0, -1, 1), 16, 0, 0, 0));
+        besideShot.add(right);
         LinearLayout words = box(LinearLayout.VERTICAL);
         title = label("", phone() ? 17 : 20, 0xFFFFFFFF);
         words.addView(title);
@@ -172,11 +240,30 @@ public final class MoveGuide {
         right.addView(text, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout buttons = box(LinearLayout.HORIZONTAL);
+        int high = phone() ? 36 : 46;
+        Button back = button("\u2039", v -> step(-1));
+        back.setContentDescription("Previous step");
+        back.setTextSize(22);
+        buttons.addView(back, new LinearLayout.LayoutParams(dp(phone() ? 44 : 52), dp(high)));
         pause = button("Pause", R.drawable.ic_pause, v -> togglePause());
-        buttons.addView(pause, new LinearLayout.LayoutParams(0, dp(phone() ? 36 : 46), 1));
-        film = button("Use while filming", R.drawable.ic_video, v -> remind());
-        buttons.addView(film, margins(new LinearLayout.LayoutParams(0, dp(phone() ? 36 : 46), 1.5f), 8, 0, 0, 0));
+        buttons.addView(pause, margins(new LinearLayout.LayoutParams(0, dp(high), 1), 6, 0, 6, 0));
+        Button next = button("\u203a", v -> step(1));
+        next.setContentDescription("Next step");
+        next.setTextSize(22);
+        buttons.addView(next, new LinearLayout.LayoutParams(dp(phone() ? 44 : 52), dp(high)));
+        pace = button("\u00bd speed", v -> {
+            slow = !slow;
+            v.setActivated(slow);
+        });
+        pace.setBackgroundResource(R.drawable.bg_segment);
+        buttons.addView(pace, margins(new LinearLayout.LayoutParams(-2, dp(high)), 6, 0, 0, 0));
         right.addView(buttons, margins(new LinearLayout.LayoutParams(-1, -2), 0, 10, 0, 0));
+        LinearLayout more = box(LinearLayout.HORIZONTAL);
+        mark = button("", v -> toggleLearnt());
+        more.addView(mark, new LinearLayout.LayoutParams(0, dp(high), 1));
+        film = button("Use while filming", R.drawable.ic_video, v -> remind());
+        more.addView(film, margins(new LinearLayout.LayoutParams(0, dp(high), 1.3f), 6, 0, 0, 0));
+        right.addView(more, margins(new LinearLayout.LayoutParams(-1, -2), 0, 6, 0, 0));
 
         // One low strip under the top bar, clear of the zoom bar and the gimbal buttons.
         reminder = box(LinearLayout.HORIZONTAL);
@@ -209,6 +296,101 @@ public final class MoveGuide {
         Screen.runToEdge(screen, column, names);
         int index = root.indexOfChild(below);
         root.addView(screen, index < 0 ? root.getChildCount() : index, new FrameLayout.LayoutParams(-1, -1));
+        showVoice();
+        showLearnt();
+        filter(0);
+    }
+
+    private void showVoice() {
+        aloud.setActivated(speaking);
+    }
+
+    /** The ticks in the list, the count above it and the button for the move shown. */
+    private void showLearnt() {
+        for (int i = 0; i < items.length; i++) {
+            String name = Moves.ALL[i].name;
+            items[i].setText((learnt.contains(name) ? "\u2713 " : "") + (i + 1) + "  " + name);
+        }
+        Icons.set(heading, R.drawable.ic_moves, "Special moves \u00b7 " + learnt.size() + " of " + Moves.ALL.length
+                + " learnt");
+        boolean known = learnt.contains(move.name);
+        mark.setText(known ? "\u2713 Learnt" : "Mark learnt");
+        mark.setActivated(known);
+    }
+
+    private void toggleLearnt() {
+        if (!learnt.remove(move.name)) {
+            learnt.add(move.name);
+        }
+        saved.edit().putStringSet("learnt", new java.util.HashSet<>(learnt)).apply();
+        showLearnt();
+        filter(filter);
+    }
+
+    /** Lists only the moves of one sort, with the headings that still have something under them. */
+    private void filter(int wanted) {
+        filter = wanted;
+        for (int i = 0; i < filters.length; i++) {
+            filters[i].setActivated(i == wanted);
+        }
+        boolean any = false;
+        int group = groups.size() - 1;
+        for (int i = items.length - 1; i >= 0; i--) {
+            Move choice = Moves.ALL[i];
+            boolean shown = wanted == 0 || wanted == 1 && choice.level.equals("Easy")
+                    || wanted == 2 && !choice.level.equals("Easy") || wanted == 3 && !choice.monopod
+                    || wanted == 4 && !learnt.contains(choice.name);
+            items[i].setVisibility(shown ? View.VISIBLE : View.GONE);
+            any |= shown;
+            if (i == 0 || !Moves.ALL[i - 1].category.equals(choice.category)) {
+                groups.get(group--).setVisibility(any ? View.VISIBLE : View.GONE);
+                any = false;
+            }
+        }
+    }
+
+    /** A drag across the shot moves through it by hand; a tap gives it more of the screen. */
+    private boolean scrub(View view, android.view.MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case android.view.MotionEvent.ACTION_DOWN:
+                pressedAt = event.getX();
+                scrubbing = false;
+                break;
+            case android.view.MotionEvent.ACTION_MOVE:
+                scrubbing |= Math.abs(event.getX() - pressedAt) > dp(8);
+                if (scrubbing) {
+                    if (!paused) {
+                        togglePause();
+                    }
+                    position = Timeline.timeAt(move, event.getX() / Math.max(1, view.getWidth()));
+                    run();
+                }
+                break;
+            case android.view.MotionEvent.ACTION_UP:
+                if (!scrubbing) {
+                    enlarge(!large);
+                }
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    private void enlarge(boolean wanted) {
+        large = wanted;
+        for (View view : besideShot) {
+            view.setVisibility(large ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    /** Stops reading aloud, for when the app leaves the screen. */
+    public void hush() {
+        voice.stop();
+    }
+
+    public void release() {
+        voice.release();
     }
 
     public boolean isOpen() {
@@ -226,11 +408,13 @@ public final class MoveGuide {
     public void close() {
         screen.setVisibility(View.GONE);
         screen.removeCallbacks(frame);
+        voice.stop();
     }
 
     public void closeReminder() {
         reminder.setVisibility(View.GONE);
         screen.removeCallbacks(frame);
+        voice.stop();
     }
 
     private void choose(Move next) {
@@ -244,12 +428,16 @@ public final class MoveGuide {
         for (int i = 0; i < items.length; i++) {
             items[i].setActivated(Moves.ALL[i] == next);
         }
+        saved.edit().putString("last", next.name).apply();
+        showLearnt();
         show(inApp);
     }
 
     /** Shows either the shot and where to walk, or the app's buttons, from the beginning. */
     private void show(boolean app) {
         inApp = app;
+        said = "";
+        enlarge(false);
         shotTab.setActivated(!app);
         appTab.setActivated(app);
         shotViews.setVisibility(app ? View.GONE : View.VISIBLE);
@@ -287,20 +475,27 @@ public final class MoveGuide {
         } else {
             from = Timeline.startOf(move, step);
         }
-        started = SystemClock.uptimeMillis() - from;
-        pausedAt = -1;
+        position = from;
+        ticked = SystemClock.uptimeMillis();
+        paused = false;
         Icons.set(pause, R.drawable.ic_pause, "Pause");
         run();
     }
 
+    /** To the start of the step before or after the one playing, going round at the ends. */
+    private void step(int by) {
+        int count = lines.size();
+        int now = inApp ? Math.max(0, shownAction) : Timeline.at(move, (long) position).step;
+        jump((now + by + count) % count);
+    }
+
     private void togglePause() {
-        if (pausedAt < 0) {
-            pausedAt = SystemClock.uptimeMillis();
-            Icons.set(pause, R.drawable.ic_play, "Play");
-        } else {
-            started += SystemClock.uptimeMillis() - pausedAt;
-            pausedAt = -1;
-            Icons.set(pause, R.drawable.ic_pause, "Pause");
+        paused = !paused;
+        voice.stop();
+        said = "";
+        Icons.set(pause, paused ? R.drawable.ic_play : R.drawable.ic_pause, paused ? "Play" : "Pause");
+        ticked = SystemClock.uptimeMillis();
+        if (!paused) {
             run();
         }
     }
@@ -315,23 +510,58 @@ public final class MoveGuide {
         if (!full && reminder.getVisibility() != View.VISIBLE) {
             return;
         }
-        long time = SystemClock.uptimeMillis() - started;
+        long now = SystemClock.uptimeMillis();
+        if (!paused || !full) {
+            double next = position + (now - ticked) * (slow && full ? 0.5 : 1);
+            // A step being read aloud waits for the voice to finish before the next one.
+            if (!full || !speaking || !voice.busy() || stepAt((long) next) == stepAt((long) position)) {
+                position = next;
+            }
+        }
+        ticked = now;
+        long time = (long) position;
         if (!full) {
             // The reminder keeps to the step chosen; only its little picture plays.
             small.show(move, (time % 7000) / 5000.0);
         } else if (inApp) {
             playControls(time);
         } else {
-            Timeline now = Timeline.at(move, time);
-            picture.show(move, now.progress);
-            map.show(move, now.progress);
+            Timeline at = Timeline.at(move, time);
+            picture.show(move, at.progress);
+            map.show(move, at.progress);
             for (int i = 0; i < lines.size(); i++) {
-                type(lines.get(i), i, now);
+                type(lines.get(i), i, at);
             }
         }
-        if (pausedAt < 0 || !full) {
+        if (full && speaking && !paused) {
+            int step = stepAt(time);
+            String key = move.name + inApp + step;
+            if (!key.equals(said)) {
+                said = key;
+                voice.say(inApp ? actions.get(step).text : move.steps[step].text);
+            }
+        }
+        if (!paused || !full) {
             screen.postDelayed(frame, FRAME_MS);
         }
+    }
+
+    /** Which step plays {@code millis} into the tutorial, in the view that is showing. */
+    private int stepAt(long millis) {
+        if (!inApp) {
+            return Timeline.at(move, millis).step;
+        }
+        double total = 0;
+        for (Controls.Action action : actions) {
+            total += action.seconds();
+        }
+        double left = (millis / 1000.0) % total;
+        int at = 0;
+        while (at < actions.size() - 1 && left >= actions.get(at).seconds()) {
+            left -= actions.get(at).seconds();
+            at++;
+        }
+        return at;
     }
 
     private void playControls(long millis) {
@@ -382,8 +612,9 @@ public final class MoveGuide {
         close();
         smallTitle.setText(move.name + (move.monopod ? " \u00b7 monopod required" : ""));
         reminder.setVisibility(View.VISIBLE);
-        started = SystemClock.uptimeMillis();
-        pausedAt = -1;
+        position = 0;
+        ticked = SystemClock.uptimeMillis();
+        paused = false;
         remindStep(0);
         run();
     }
@@ -398,6 +629,9 @@ public final class MoveGuide {
         SpannableString words = new SpannableString(move.steps[reminderStep].text + "\nApp: " + app);
         words.setSpan(new ForegroundColorSpan(ACCENT), move.steps[reminderStep].text.length() + 1, words.length(), 0);
         smallStep.setText(words);
+        if (speaking) {
+            voice.say(move.steps[reminderStep].text);
+        }
     }
 
     private boolean phone() {

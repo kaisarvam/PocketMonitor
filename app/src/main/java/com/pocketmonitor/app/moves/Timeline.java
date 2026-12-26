@@ -31,6 +31,15 @@ public final class Timeline {
         return now;
     }
 
+    /** The moment the animation is {@code progress} (0..1) of the way through the move. */
+    public static long timeAt(Move move, double progress) {
+        double share = Math.max(0, Math.min(1, progress));
+        int index = share < 0.5 ? 1 : 2;
+        Move.Step step = move.steps[index];
+        double within = Math.min(0.999, (share - step.from) / (step.to - step.from));
+        return startOf(move, index) + Math.round(within * step.seconds * 1000);
+    }
+
     /** When step {@code index} starts. */
     public static long startOf(Move move, int index) {
         double seconds = 0;

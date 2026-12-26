@@ -16,6 +16,7 @@ public final class MoveView extends View {
     private final boolean map;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
+    private final Figure figure = new Figure();
     private final float density;
     private Move move;
     private double progress;
@@ -63,6 +64,11 @@ public final class MoveView extends View {
         paint.setShader(new LinearGradient(0, 0, 0, Math.max(1, edge), 0xFF27406B, 0xFF9CB7D8,
                 Shader.TileMode.CLAMP));
         canvas.drawRect(-width, -2 * height, 2 * width, edge, paint);
+        paint.setShader(null);
+        clouds(canvas, lens);
+        hills(canvas, lens, edge, 70, 9, 3, 0xFF6C86A8);
+        hills(canvas, lens, edge, 45, 3.5, 7, 0xFF4F6B6A);
+        paint.setStyle(Paint.Style.FILL);
         paint.setShader(new LinearGradient(0, edge, 0, Math.max(edge + 1, height), 0xFF5A6B4C, 0xFF2C3626,
                 Shader.TileMode.CLAMP));
         canvas.drawRect(-width, edge, 2 * width, 3 * height, paint);
@@ -111,6 +117,72 @@ public final class MoveView extends View {
             canvas.drawRect(0, 0, width, height, paint);
         }
         thirds(canvas, width, height);
+        if (width > 180 * density) {
+            readout(canvas, pose, width, height);
+        }
+    }
+
+    /** Puffs far off, so they slide across as the camera turns. */
+    private void clouds(Canvas canvas, Lens lens) {
+        double[][] clouds = {{-60, 26, 80, 1}, {-18, 34, 90, 0.7}, {24, 22, 80, 0.9}, {70, 30, 60, 0.8},
+            {-80, 18, -10, 1}, {75, 24, -20, 0.8}, {10, 30, -80, 1}};
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x38FFFFFF);
+        for (double[] cloud : clouds) {
+            double[] seen = lens.view(cloud[0], cloud[1], cloud[2]);
+            if (seen[2] < 10) {
+                continue;
+            }
+            float[] at = lens.screen(seen);
+            float size = (float) (lens.screen(new double[] {seen[0] + 7 * cloud[3], seen[1], seen[2]})[0] - at[0]);
+            if (Math.abs(at[0]) > 3 * getWidth()) {
+                continue;
+            }
+            canvas.drawOval(at[0] - size, at[1] - size * 0.22f, at[0] + size, at[1] + size * 0.22f, paint);
+            canvas.drawCircle(at[0] - size * 0.25f, at[1] - size * 0.12f, size * 0.32f, paint);
+            canvas.drawCircle(at[0] + size * 0.25f, at[1] - size * 0.08f, size * 0.25f, paint);
+        }
+    }
+
+    /** A ridge all the way round, {@code far} metres off, standing on the horizon. */
+    private void hills(Canvas canvas, Lens lens, float horizon, double far, double high, int waves, int colour) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(colour);
+        float[] last = null;
+        for (int i = 0; i <= 120; i++) {
+            double round = Math.PI * 2 * i / 120;
+            double top = high * (0.55 + 0.3 * Math.sin(round * waves) + 0.15 * Math.sin(round * (waves * 2 + 3)));
+            double[] seen = lens.view(Math.sin(round) * far, top, Math.cos(round) * far);
+            float[] at = seen[2] > far * 0.2 ? lens.screen(seen) : null;
+            if (at != null && last != null) {
+                shape.reset();
+                shape.moveTo(last[0], last[1]);
+                shape.lineTo(at[0], at[1]);
+                shape.lineTo(at[0], horizon + 1);
+                shape.lineTo(last[0], horizon + 1);
+                shape.close();
+                canvas.drawPath(shape, paint);
+            }
+            last = at;
+        }
+    }
+
+    /** How far away the subject is and the zoom, plus how much of the move is done. */
+    private void readout(Canvas canvas, Move.Pose pose, float width, float height) {
+        double away = Math.hypot(pose.subjectX - pose.camX, pose.subjectZ - pose.camZ);
+        String text = String.format(java.util.Locale.ROOT, "%.1f m away   %.1f\u00d7", away, pose.zoom);
+        paint.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
+        float wide = paint.measureText(text);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xB0000000);
+        canvas.drawRoundRect(8 * density, 8 * density, 24 * density + wide, 30 * density, 11 * density,
+                11 * density, paint);
+        paint.setColor(0xFFFFFFFF);
+        canvas.drawText(text, 16 * density, 23 * density, paint);
+        paint.setColor(0x80000000);
+        canvas.drawRect(0, height - 4 * density, width, height, paint);
+        paint.setColor(ACCENT);
+        canvas.drawRect(0, height - 4 * density, (float) (width * progress), height, paint);
     }
 
     private void line(Canvas canvas, Lens lens, double x1, double z1, double x2, double z2) {
@@ -160,14 +232,35 @@ public final class MoveView extends View {
             return;
         }
         float tall = at[2] - at[1];
+        float x0 = at[0];
+        float top = at[1];
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFF4B3A2A);
-        canvas.drawRect(at[0] - tall * 0.03f, at[1] + tall * 0.55f, at[0] + tall * 0.03f, at[2], paint);
-        paint.setColor(0xFF2F6B4F);
-        canvas.drawCircle(at[0], at[1] + tall * 0.34f, tall * 0.3f, paint);
+        paint.setColor(0x40000000);
+        canvas.drawOval(x0 - tall * 0.24f, at[2] - tall * 0.03f, x0 + tall * 0.24f, at[2] + tall * 0.03f, paint);
+        shape.reset();
+        shape.moveTo(x0 - tall * 0.045f, at[2]);
+        shape.lineTo(x0 - tall * 0.022f, top + tall * 0.45f);
+        shape.lineTo(x0 + tall * 0.022f, top + tall * 0.45f);
+        shape.lineTo(x0 + tall * 0.045f, at[2]);
+        shape.close();
+        paint.setColor(0xFF52402F);
+        canvas.drawPath(shape, paint);
+        float[][] leaves = {{-0.17f, 0.46f, 0.17f}, {0.17f, 0.45f, 0.17f}, {0, 0.37f, 0.23f}, {-0.08f, 0.23f, 0.17f},
+            {0.09f, 0.22f, 0.16f}};
+        paint.setColor(0xFF27573F);
+        for (float[] leaf : leaves) {
+            canvas.drawCircle(x0 + leaf[0] * tall, top + leaf[1] * tall, leaf[2] * tall, paint);
+        }
+        paint.setColor(0xFF347354);
+        for (float[] leaf : leaves) {
+            canvas.drawCircle(x0 + (leaf[0] - 0.03f) * tall, top + (leaf[1] - 0.035f) * tall, leaf[2] * tall * 0.72f,
+                    paint);
+        }
     }
 
     private void person(Canvas canvas, Lens lens, Move.Pose pose) {
+        double toCamera = Math.atan2(pose.camX - pose.subjectX, pose.subjectZ - pose.camZ);
+        double turn = Math.toRadians(pose.facing) - toCamera;
         // Seen from nearly straight above: shoulders with the head on top.
         double away = Math.hypot(pose.subjectX - pose.camX, pose.subjectZ - pose.camZ);
         if (pose.camY - 1.5 > away * 1.6) {
@@ -176,9 +269,9 @@ public final class MoveView extends View {
                 float[] at = lens.screen(head);
                 float size = (float) (0.24 * 0.7 * getWidth() * pose.zoom / head[2]);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(ACCENT);
+                paint.setColor(0xFFF2B233);
                 canvas.drawOval(at[0] - size * 1.7f, at[1] - size, at[0] + size * 1.7f, at[1] + size, paint);
-                paint.setColor(0xFF4A3022);
+                paint.setColor(0xFF3E2A20);
                 canvas.drawCircle(at[0], at[1], size * 0.75f, paint);
             }
             return;
@@ -187,42 +280,10 @@ public final class MoveView extends View {
         if (at == null) {
             return;
         }
-        float tall = at[2] - at[1];
-        float x = at[0];
-        float top = at[1];
-        float swing = (float) Math.sin(pose.walked * 5) * tall * 0.07f;
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(0xFF6F86C9);
-        paint.setStrokeWidth(tall * 0.085f);
-        canvas.drawLine(x - tall * 0.04f, top + tall * 0.6f, x - tall * 0.08f + swing, at[2] - tall * 0.04f, paint);
-        canvas.drawLine(x + tall * 0.04f, top + tall * 0.6f, x + tall * 0.08f - swing, at[2] - tall * 0.04f, paint);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ACCENT);
-        canvas.drawRoundRect(x - tall * 0.13f, top + tall * 0.2f, x + tall * 0.13f, top + tall * 0.64f,
-                tall * 0.09f, tall * 0.09f, paint);
-        paint.setColor(0xFFF1C9A5);
-        float head = tall * 0.095f;
-        canvas.drawCircle(x, top + head, head, paint);
-        paint.setStrokeCap(Paint.Cap.BUTT);
-        face(canvas, pose, x, top + head, head);
-    }
-
-    /** A face turned as the subject is turned to the camera: eyes in front, only hair from behind. */
-    private void face(Canvas canvas, Move.Pose pose, float x, float y, float radius) {
-        double toCamera = Math.atan2(pose.camX - pose.subjectX, pose.subjectZ - pose.camZ);
-        double turn = Math.toRadians(pose.facing) - toCamera;
-        paint.setColor(0xFF4A3022);
-        if (Math.cos(turn) < -0.3) {
-            canvas.drawCircle(x, y, radius, paint);
-            return;
-        }
-        canvas.drawArc(x - radius, y - radius, x + radius, y + radius, 195, 150, false, paint);
-        for (double side : new double[] {-0.45, 0.45}) {
-            if (Math.cos(turn + side) > 0.2) {
-                canvas.drawCircle(x + (float) Math.sin(turn + side) * radius * 0.8f, y, radius * 0.13f, paint);
-            }
-        }
+        // Legs move only while the subject is actually covering ground.
+        double pace = Math.abs(move.pose(progress + 0.02).walked - move.pose(progress - 0.02).walked);
+        figure.draw(canvas, at[0], at[2], at[2] - at[1], turn, pose.walked * Math.PI / 0.7,
+                Math.min(1, pace / 0.12));
     }
 
     private void block(Canvas canvas, Lens lens, double[] block) {
@@ -248,12 +309,29 @@ public final class MoveView extends View {
         }
         shape.close();
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFF8B6F5C);
+        paint.setColor(0xFFFFFFFF);
+        paint.setShader(new LinearGradient(0, 0, 0, Math.max(1, getHeight()), 0xFFA88873, 0xFF6E5546,
+                Shader.TileMode.CLAMP));
         canvas.drawPath(shape, paint);
+        paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(2 * density);
-        paint.setColor(0xFF5C483A);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeWidth(3 * density);
+        paint.setColor(0xFF3F3028);
         canvas.drawPath(shape, paint);
+        // A raised panel, so it reads as a door frame or furniture rather than a flat card.
+        if (corners[0][2] >= Lens.NEAR && corners[1][2] >= Lens.NEAR && corners[2][2] >= Lens.NEAR
+                && corners[3][2] >= Lens.NEAR) {
+            shape.reset();
+            double[][] inner = {{0.18, 0.08}, {0.82, 0.08}, {0.82, 0.92}, {0.18, 0.92}};
+            for (int i = 0; i < 4; i++) {
+                add(lens.screen(lens.view(left + (right - left) * inner[i][0], block[3] * inner[i][1], block[1])), i > 0);
+            }
+            shape.close();
+            paint.setStrokeWidth(density * 1.5f);
+            paint.setColor(0x70E8CDB8);
+            canvas.drawPath(shape, paint);
+        }
     }
 
     private boolean add(float[] point, boolean started) {
@@ -311,8 +389,8 @@ public final class MoveView extends View {
         float right = 76 * density;
         float top = 40 * density;
         float bottom = 22 * density;
-        double scale = Math.min((getWidth() - left - right) / Math.max(move.sideMap ? 3 : 5, maxX - minX),
-                (getHeight() - top - bottom) / Math.max(move.sideMap ? 2 : 5, maxY - minY));
+        double scale = Math.min((getWidth() - left - right) / Math.max(3, maxX - minX),
+                (getHeight() - top - bottom) / Math.max(2, maxY - minY));
         double centreX = left + (getWidth() - left - right) / 2.0;
         double centreY = top + (getHeight() - top - bottom) / 2.0;
         double midX = (minX + maxX) / 2;
@@ -349,6 +427,8 @@ public final class MoveView extends View {
         // The whole route, dashed, and the part already walked, solid.
         route(canvas, place, 1, 0x80FFC83D, new DashPathEffect(new float[] {6 * density, 6 * density}, 0));
         route(canvas, place, progress, ACCENT, null);
+
+        arrows(canvas, place);
 
         double[] now = flat(move.pose(progress));
         float[] camera = place.apply(now[0], now[1]);
@@ -399,8 +479,62 @@ public final class MoveView extends View {
         float[] named = move.sideMap ? place.apply(now[2], 1.7) : subject;
         canvas.drawText("Subject", named[0] + 14 * density, named[1] + 4 * density, paint);
         // From the side the route runs level through the camera, so the name goes above it.
-        canvas.drawText("You", camera[0] + (move.sideMap ? -10 : 16) * density,
-                camera[1] + (move.sideMap ? -14 : 4) * density, paint);
+        double[] from = flat(move.pose(0));
+        double[] to = flat(move.pose(1));
+        boolean above = move.sideMap || Math.abs(to[0] - from[0]) > Math.abs(to[1] - from[1]);
+        canvas.drawText("You", camera[0] + (above ? -10 : 16) * density, camera[1] + (above ? -17 : 4) * density,
+                paint);
+    }
+
+    private void arrows(Canvas canvas, java.util.function.BiFunction<Double, Double, float[]> place) {
+        double[] first = flat(move.pose(0));
+        double[] last = flat(move.pose(1));
+        float[] start = place.apply(first[0], first[1]);
+        float[] end = place.apply(last[0], last[1]);
+        for (double t : new double[] {0.3, 0.55, 0.8}) {
+            double[] a = flat(move.pose(t - 0.03));
+            double[] b = flat(move.pose(t + 0.03));
+            float[] from = place.apply(a[0], a[1]);
+            float[] to = place.apply(b[0], b[1]);
+            if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 2 * density
+                    || Math.hypot(to[0] - start[0], to[1] - start[1]) < 22 * density
+                    || Math.hypot(to[0] - end[0], to[1] - end[1]) < 22 * density) {
+                continue;
+            }
+            canvas.save();
+            canvas.translate(to[0], to[1]);
+            canvas.rotate((float) Math.toDegrees(Math.atan2(to[1] - from[1], to[0] - from[0])));
+            shape.reset();
+            shape.moveTo(6 * density, 0);
+            shape.lineTo(-4 * density, -6 * density);
+            shape.lineTo(-4 * density, 6 * density);
+            shape.close();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(ACCENT);
+            canvas.drawPath(shape, paint);
+            canvas.restore();
+        }
+        if (Math.hypot(end[0] - start[0], end[1] - start[1]) > 30 * density) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2 * density);
+            paint.setColor(0xFF4CD964);
+            canvas.drawCircle(start[0], start[1], 14 * density, paint);
+            paint.setColor(0xFFFF6B6B);
+            canvas.drawCircle(end[0], end[1], 14 * density, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(10 * getResources().getDisplayMetrics().scaledDensity);
+            // Named on the left of each ring: the subject and "You" are named on the right.
+            boolean level = Math.abs(end[0] - start[0]) > Math.abs(end[1] - start[1]);
+            // Below the rings on a route that runs across, so the name never sits on the route itself.
+            paint.setTextAlign(level ? Paint.Align.CENTER : Paint.Align.RIGHT);
+            float aside = level ? 0 : -19 * density;
+            float below = (level ? 27 : 4) * density;
+            paint.setColor(0xFF4CD964);
+            canvas.drawText("Start", start[0] + aside, start[1] + below, paint);
+            paint.setColor(0xFFFF6B6B);
+            canvas.drawText("Stop", end[0] + aside, end[1] + below, paint);
+            paint.setTextAlign(Paint.Align.LEFT);
+        }
     }
 
     private void route(Canvas canvas, java.util.function.BiFunction<Double, Double, float[]> place, double until,

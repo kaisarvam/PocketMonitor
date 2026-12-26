@@ -565,6 +565,8 @@ public class MainActivity extends Activity
                     Math.round(132 * dp), Math.round(34 * dp));
             place.topMargin = id == R.id.drawPath ? 0 : Math.round(6 * dp);
             button.setLayoutParams(place);
+            // Less room at the sides, so the longest name keeps to one line in this width.
+            button.setPadding(Math.round(6 * dp), 0, Math.round(6 * dp), 0);
         }
     }
 
@@ -582,6 +584,9 @@ public class MainActivity extends Activity
 
     @Override protected void onStop() {
         super.onStop();
+        if (moves != null) {
+            moves.hush();
+        }
         if (paths != null) {
             paths.halt();
         }
@@ -597,6 +602,9 @@ public class MainActivity extends Activity
     }
 
     @Override protected void onDestroy() {
+        if (moves != null) {
+            moves.release();
+        }
         CameraControls.panelWatcher = null;
         faces.stop();
         disconnect();
