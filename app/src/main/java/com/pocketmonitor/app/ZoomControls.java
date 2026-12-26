@@ -87,7 +87,11 @@ final class ZoomControls {
         float density = size(context);
         slider = new SeekBar(context);
         slider.setMax(STEPS);
-        row.addView(slider, new LinearLayout.LayoutParams((int) (240 * density),
+        // Shorter on a narrow phone, so the row never reaches under the gimbal stick.
+        android.content.res.Resources res = context.getResources();
+        float room = res.getDisplayMetrics().widthPixels - res.getDimension(R.dimen.centre_start)
+                - res.getDimension(R.dimen.centre_end) - 240 * density;
+        row.addView(slider, new LinearLayout.LayoutParams((int) Math.max(100 * density, Math.min(240 * density, room)),
                 LinearLayout.LayoutParams.WRAP_CONTENT));
         label = new TextView(context);
         label.setTextColor(0xFFFFFFFF);

@@ -859,6 +859,15 @@ final class CameraControls {
     private static final String GIMBAL_PREFS = "gimbal";
     private static final String STICK_SPEED = "stickTopSpeed"; // percent of full
 
+    /** The follow mode and speed last chosen in the Gimbal panel, -1 if not chosen since the app started. */
+    static int chosenFollow() {
+        return gimbalFollow;
+    }
+
+    static int chosenSpeed() {
+        return gimbalSpeed;
+    }
+
     /** The fastest this app's joystick turns the gimbal, in percent of full speed. */
     static int stickSpeed(Context context) {
         return context.getSharedPreferences(GIMBAL_PREFS, Context.MODE_PRIVATE)

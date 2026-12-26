@@ -335,7 +335,7 @@ public final class TrackingOverlay extends View {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setShadowLayer(4 * density, 0, 0, 0xFF000000);
             paint.setColor(0xFFFFFFFF);
-            canvas.drawText(text, getWidth() / 2f, 58 * density, paint);
+            canvas.drawText(text, getWidth() / 2f, Math.max(0, -getTop()) + 58 * density, paint);
             paint.clearShadowLayer();
         }
     }
@@ -376,7 +376,7 @@ public final class TrackingOverlay extends View {
         for (int i = parent.indexOfChild(this) + 1; i < parent.getChildCount(); i++) {
             View control = parent.getChildAt(i);
             // Layers as wide as the picture are not controls. A wide phone shows it narrower than the screen.
-            boolean fullScreen = control.getWidth() > getWidth() * 0.9f
+            boolean fullScreen = control.getWidth() > Math.min(getWidth(), parent.getWidth()) * 0.9f
                     && control.getHeight() > parent.getHeight() * 0.25f;
             if (control.getVisibility() == VISIBLE && control.getId() != R.id.bottomShade && !fullScreen
                     && mine.centerX() >= control.getLeft() && mine.centerX() < control.getRight()

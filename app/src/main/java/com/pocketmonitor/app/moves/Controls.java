@@ -18,6 +18,8 @@ public final class Controls {
         public boolean sheet;
         public int follow = 2;
         public int speed = 7;
+        /** The joystick's top speed in percent. */
+        public int top = 25;
         public int zoom = 1;
         public boolean tracking;
         public boolean recording;
@@ -28,6 +30,7 @@ public final class Controls {
             s.sheet = sheet;
             s.follow = follow;
             s.speed = speed;
+            s.top = top;
             s.zoom = zoom;
             s.tracking = tracking;
             s.recording = recording;
@@ -104,11 +107,16 @@ public final class Controls {
         int at = java.util.Arrays.asList(MODES).indexOf(move.mode);
         c.tap(MODE_X[at], 843, "Choose " + move.mode + " on the mode bar at the bottom.", s -> s.mode = move.mode);
         c.tap(64, 340, "Open Gimbal on the left.", s -> s.sheet = true);
+        if (move.aim != Move.Key.NONE || byStick(move.first) || byStick(move.second)) {
+            int top = Practice.topNeeded(move);
+            c.tap(1337, 258, "Set Joystick top speed to " + top + "% with \u2212 and +. It decides how fast the"
+                    + " gimbal stick turns the camera.", s -> s.top = top);
+        }
         float fx = move.follow == 3 ? 1163 : move.follow == 4 ? 1259 : move.follow == 5 ? 1090 : 1064;
-        float fy = move.follow == 5 ? 318 : 258;
+        float fy = move.follow == 5 ? 430 : 372;
         c.tap(fx, fy, "Set Follow mode to " + followName(move.follow) + ".", s -> s.follow = move.follow);
         float sx = move.speed == 6 ? 1091 : move.speed == 8 ? 1337 : 1214;
-        c.tap(sx, 422, "Set Speed to " + speedName(move.speed) + ".", s -> s.speed = move.speed);
+        c.tap(sx, 542, "Set Speed to " + speedName(move.speed) + ".", s -> s.speed = move.speed);
         c.tap(1374, 53, "Close the panel.", s -> s.sheet = false);
         if (move.selfie) {
             c.tap(1342, 601, "Tap Center back, so the camera turns to you.", null);
@@ -143,6 +151,11 @@ public final class Controls {
             c.tap(800, 300, "Tap the \u00d7 on the box to stop tracking.", s -> s.tracking = false);
         }
         return c.list;
+    }
+
+    private static boolean byStick(Move.Key key) {
+        return key == Move.Key.PAN_LEFT || key == Move.Key.PAN_RIGHT || key == Move.Key.FLICK_RIGHT
+                || key == Move.Key.TILT_UP || key == Move.Key.TILT_DOWN;
     }
 
     private void cut() {

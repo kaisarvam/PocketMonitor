@@ -35,6 +35,15 @@ public final class Joystick extends View {
         this.listener = listener;
     }
 
+    /** Puts the knob where a demonstration would hold it; a finger on the stick wins. */
+    public void show(float toX, float toY) {
+        if (!held && (x != toX || y != toY)) {
+            x = toX;
+            y = toY;
+            invalidate();
+        }
+    }
+
     /** Only up and down, marked + and −. */
     public void setVertical() {
         vertical = true;

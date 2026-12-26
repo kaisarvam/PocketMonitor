@@ -25,6 +25,17 @@ a photo editor and colour grading with LUTs. Written in plain Java.
 
 > This is an independent project. It is not affiliated with or endorsed by DJI.
 
+## New in 2.4
+
+- **Practice with the real controls:** set up the camera first, then film with the same zoom stick, gimbal stick
+  and record button as the shooting screen. Walking has its own separate panel.
+- **Full-screen live view:** the picture now fills phones and tablets. The preview's edges are cropped where the
+  shapes differ; recordings keep the whole frame.
+- **Better fit on more screens:** practice and tutorial screens were adjusted for phones, tablets, unfolded
+  phones and larger system text.
+
+<img src="docs/screenshots/practice-setup.jpg" alt="Setting up the camera before practice" width="100%">
+
 ## New in 2.3
 
 - **Practice mode:** rehearse any of the 60 moves on screen. Walk, aim and zoom a pretend camera around a

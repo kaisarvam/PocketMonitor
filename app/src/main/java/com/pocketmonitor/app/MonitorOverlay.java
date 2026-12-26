@@ -68,8 +68,9 @@ public final class MonitorOverlay extends View {
         if (bins != null) {
             float width = 160 * density;
             float height = 70 * density;
-            float left = w - width - 160 * density;
-            float top = 64 * density;
+            // The picture may overhang the screen: keep this inside what is visible.
+            float left = w - Math.max(0, -getLeft()) - width - 160 * density;
+            float top = Math.max(0, -getTop()) + 64 * density;
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0x99000000);
             canvas.drawRect(left, top, left + width, top + height, paint);

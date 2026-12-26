@@ -2,6 +2,32 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.4] - 2026-12-26
+
+### Added
+- Practice starts with a setup step: mode, follow mode, gimbal speed, joystick top speed, lens direction, zoom and
+  tracking, each explained, with what the move needs in metres, degrees and stick push
+- A simulated gimbal: follow modes, speeds, the reach of each axis and the Center buttons' swing
+- Practice runs the app's own joystick code (top speed, soft start, braking near the ends) and range bars, and
+  starts from the joystick top speed, follow mode and speed set in the Gimbal panel
+- Tracking by drawing a box round the subject
+
+### Fixed
+- Practice and tutorial screens fit more screen shapes: keys no longer clipped on phones, the score card no longer overlaps the walking keys, long move names wrap, and tab and Pause labels fit on small tablets and unfolded phones
+- Larger system text no longer cuts off the practice keys
+- On very narrow screens the zoom bar is shorter, so it no longer runs under the gimbal stick
+- The "In the app" walkthrough's Gimbal panel now shows Joystick top speed, and moves that use the gimbal
+  stick have a step for setting it
+
+### Changed
+- Practice uses the shooting screen's own controls: zoom stick, gimbal stick, zoom buttons and bar, record
+  button and the Center buttons
+- Walking, height and turning moved to a separate "You" panel beside the zoom stick, under the left thumb
+- "Keep walking" leaves you walking so the same thumb can zoom
+- Larger touch targets on phones, and the tutorial's Pause button is no longer cut off on narrow screens
+- Aim assist was removed; tracking does that job, as on the camera
+- The live picture now fills the screen; where the camera's shape differs from the screen's, the edges of the preview are cropped (the recording is unchanged). Upright video is still shown whole
+
 ## [2.3] - 2026-12-26
 
 ### Added

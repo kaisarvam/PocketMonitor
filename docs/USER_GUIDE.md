@@ -13,6 +13,9 @@ For manual exposure, D-Log and Manual HDR, switch PRO on at the camera: swipe le
 
 ## Live view
 
+- The picture fills the screen. Where its shape differs from the screen's, the edges of the preview are cut off:
+  on a wide phone, some of the top and bottom (more in 4:3). The recording still has the whole frame, so leave
+  a little room around your subject. Upright video is shown whole.
 - The top bar shows the mode and size, ISO, shutter speed, applied LUT and free space. The camera's battery has
   its own badge, with a green **Charging** badge while it charges.
 - The shooting modes run along the bottom: tap one, or swipe along the row. Tap the chosen mode to see all of
@@ -40,17 +43,29 @@ the camera sees and where you move. **In the app** shows which buttons and stick
 
 ## Practice mode
 
-Open a move and tap **Practise it**. Nothing here touches the real camera.
+Open a move and tap **Practise**. Nothing here touches the real camera.
 
-- **Walk** (left stick) moves you, **Aim** (right stick) turns the lens, **Raise** and **Lower** change the
-  height, and the buttons along the bottom zoom. Moves that lean also get **Lean** buttons.
-- Try the controls first, then tap **Record take**. It starts from the move's first position after 3 seconds.
-- With **Guide** on, the dashed outline shows where the subject belongs, the green ring on the map shows
-  where to be, and the text at the top says what to correct.
-- **Aim assist** keeps the subject framed so you can concentrate on your feet. It is on by default for moves
-  that follow or circle the subject.
-- After the take you get a score out of 100, stars and tips. **My replay** shows what you filmed; **Watch
-  demo** shows the move done properly. A three star take marks the move as learnt.
+**1. Set up the camera.** It starts from what your Gimbal panel holds (the app only knows follow mode and
+speed if you chose them since opening it). Choose the mode, follow mode, gimbal speed, joystick top speed, which way the lens
+faces, the starting zoom and tracking. A wrong choice says what it would spoil, and the top of the screen says
+how far you have to walk, turn and tilt. **Start practice** opens when every setting is right; **Set it all for
+me** fills them in.
+
+**2. Use the camera's controls**, laid out as on the shooting screen: zoom stick (left), gimbal stick (right),
+1×/3×/6× and the zoom bar, the red record button and **Center front/back**. The bars above the zoom stick show
+how near the gimbal is to the end of its reach. To track, drag a box round the subject.
+
+**3. Move yourself** with the blue **You** panel beside the zoom stick: walk, raise or lower the camera and turn your body. Moves that
+need it also get tip and lean keys. **Keep walking** leaves you walking after you lift your thumb, so you can
+zoom at the same time. These are only in practice.
+
+**4. Record a take.** It starts from the move's first position after 3 seconds. The top of the screen says what
+to correct, and the dashed outline shows where the subject belongs. You get a score out of 100, stars, tips and
+the settings to use on the camera. **My replay** shows your take; **Watch demo** shows the move done properly
+while the sticks move by themselves.
+
+The joystick behaves as in the app. How fast the camera itself moves is estimated, so check the feel on it.
+Changes made in practice are not sent to the camera or saved to the app.
 
 ## Without the camera
 

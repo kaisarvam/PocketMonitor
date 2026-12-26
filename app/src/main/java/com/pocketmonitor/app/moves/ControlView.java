@@ -280,15 +280,19 @@ public final class ControlView extends View {
         textLeft(canvas, "Move", at(1030), ay(115), 20, 0xA3F5F5F7);
         chip(canvas, at(1073), ay(156), 90, "Recenter", false);
         chip(canvas, at(1228), ay(156), 196, "Turn to face / away", false);
-        textLeft(canvas, "Follow mode", at(1030), ay(216), 20, 0xA3F5F5F7);
-        chip(canvas, at(1064), ay(258), 74, "Follow", s.follow == 2);
-        chip(canvas, at(1163), ay(258), 104, "Tilt locked", s.follow == 3);
-        chip(canvas, at(1259), ay(258), 68, "FPV", s.follow == 4);
-        chip(canvas, at(1090), ay(318), 126, "Direction lock", s.follow == 5);
-        textLeft(canvas, "Speed", at(1030), ay(378), 20, 0xA3F5F5F7);
-        chip(canvas, at(1091), ay(422), 120, "Fast", s.speed == 6);
-        chip(canvas, at(1214), ay(422), 120, "Default", s.speed == 7);
-        chip(canvas, at(1337), ay(422), 120, "Slow", s.speed == 8);
+        textLeft(canvas, "Joystick top speed", at(1030), ay(216), 20, 0xA3F5F5F7);
+        chip(canvas, at(1091), ay(258), 120, "\u2212", false);
+        text(canvas, s.top + "%", at(1214), ay(266), 24, 0xFFFFFFFF);
+        chip(canvas, at(1337), ay(258), 120, "+", false);
+        textLeft(canvas, "Follow mode", at(1030), ay(330), 20, 0xA3F5F5F7);
+        chip(canvas, at(1064), ay(372), 74, "Follow", s.follow == 2);
+        chip(canvas, at(1163), ay(372), 104, "Tilt locked", s.follow == 3);
+        chip(canvas, at(1259), ay(372), 68, "FPV", s.follow == 4);
+        chip(canvas, at(1090), ay(430), 126, "Direction lock", s.follow == 5);
+        textLeft(canvas, "Speed", at(1030), ay(498), 20, 0xA3F5F5F7);
+        chip(canvas, at(1091), ay(542), 120, "Fast", s.speed == 6);
+        chip(canvas, at(1214), ay(542), 120, "Default", s.speed == 7);
+        chip(canvas, at(1337), ay(542), 120, "Slow", s.speed == 8);
     }
 
     private float at(float x) {

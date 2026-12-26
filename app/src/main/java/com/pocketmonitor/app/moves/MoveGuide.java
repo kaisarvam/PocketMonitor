@@ -100,6 +100,11 @@ public final class MoveGuide {
      * @param below the view of {@code root} the tutorials sit under
      * @param live the live view, which holds the reminder
      */
+    /** Gives practice the Gimbal panel's {joystick top speed, follow mode or -1, speed or -1}. */
+    public void gimbalSettings(java.util.function.Supplier<int[]> settings) {
+        practice.gimbalPanel = settings;
+    }
+
     public MoveGuide(Activity activity, ViewGroup root, View below, FrameLayout live) {
         this.activity = activity;
         this.live = live;
@@ -131,7 +136,7 @@ public final class MoveGuide {
         LinearLayout header = box(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         heading = label("", phone() ? 15 : 19, 0xFFFFFFFF);
-        heading.setSingleLine(true);
+        heading.setMaxLines(2); // wraps on a near-square screen, where the filters take most of the row
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         for (int i = 0; i < FILTERS.length; i++) {
@@ -179,10 +184,10 @@ public final class MoveGuide {
             }
             Button item = button("", v -> choose(choice));
             item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            item.setMaxLines(1);
-            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            item.setMaxLines(2); // a long name wraps and the button grows, rather than being cut
             items[i] = item;
-            list.addView(item, margins(new LinearLayout.LayoutParams(-1, dp(phone() ? 34 : 40)), 0, 0, 0, phone() ? 3 : 6));
+            item.setMinimumHeight(dp(phone() ? 34 : 40));
+            list.addView(item, margins(new LinearLayout.LayoutParams(-1, -2), 0, 0, 0, phone() ? 3 : 6));
         }
 
         LinearLayout middle = box(LinearLayout.VERTICAL);
@@ -194,13 +199,14 @@ public final class MoveGuide {
         appTab = button("In the app", R.drawable.ic_monitor, v -> show(true));
         for (Button tab : new Button[] {shotTab, appTab}) {
             tab.setBackgroundResource(R.drawable.bg_segment);
+            fit(tab);
             tabs.addView(tab, new LinearLayout.LayoutParams(0, dp(phone() ? 30 : 38), 1));
         }
         practiceTab = button("Practice", R.drawable.ic_gimbal, v -> practise());
         // Solid and bright: it opens a screen of its own, unlike the two views beside it.
         practiceTab.setBackgroundResource(R.drawable.bg_go);
         practiceTab.setTextColor(0xFF14151A);
-        practiceTab.setMaxLines(1);
+        fit(practiceTab);
         tabs.addView(practiceTab, new LinearLayout.LayoutParams(0, dp(phone() ? 30 : 38), 1));
         middle.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
 
@@ -252,18 +258,28 @@ public final class MoveGuide {
         Button back = button("\u2039", v -> step(-1));
         back.setContentDescription("Previous step");
         back.setTextSize(22);
-        buttons.addView(back, new LinearLayout.LayoutParams(dp(phone() ? 44 : 52), dp(high)));
+        // On a near-square screen (an unfolded phone) the words column is narrow: smaller arrows leave Pause its room.
+        boolean tight = !phone() && activity.getResources().getConfiguration().screenWidthDp < 900;
+        int arrow = phone() ? 44 : tight ? 38 : 52;
+        buttons.addView(back, new LinearLayout.LayoutParams(dp(arrow), dp(high)));
         pause = button("Pause", R.drawable.ic_pause, v -> togglePause());
+        pause.setPadding(dp(4), 0, dp(4), 0); // narrow phones: "Pause" must not be cut
+        fit(pause);
         buttons.addView(pause, margins(new LinearLayout.LayoutParams(0, dp(high), 1), 6, 0, 6, 0));
         Button next = button("\u203a", v -> step(1));
         next.setContentDescription("Next step");
         next.setTextSize(22);
-        buttons.addView(next, new LinearLayout.LayoutParams(dp(phone() ? 44 : 52), dp(high)));
+        buttons.addView(next, new LinearLayout.LayoutParams(dp(arrow), dp(high)));
         pace = button("\u00bd speed", v -> {
             slow = !slow;
             v.setActivated(slow);
         });
         pace.setBackgroundResource(R.drawable.bg_segment);
+        if (tight) {
+            pace.setPadding(dp(8), 0, dp(8), 0);
+            pace.setMinWidth(0);
+            pace.setMinimumWidth(0);
+        }
         buttons.addView(pace, margins(new LinearLayout.LayoutParams(-2, dp(high)), 6, 0, 0, 0));
         right.addView(buttons, margins(new LinearLayout.LayoutParams(-1, -2), 0, 10, 0, 0));
         LinearLayout more = box(LinearLayout.HORIZONTAL);
@@ -715,6 +731,13 @@ public final class MoveGuide {
         view.setTextColor(colour);
         view.setLineSpacing(dp(2), 1);
         return view;
+    }
+
+    /** One line whatever the screen: the words shrink to the room there is. */
+    private static void fit(Button button) {
+        button.setMaxLines(1);
+        button.setPadding(button.getPaddingLeft() / 4, 0, button.getPaddingRight() / 4, 0);
+        button.setAutoSizeTextTypeUniformWithConfiguration(8, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
     }
 
     private Button button(String words, int icon, View.OnClickListener onClick) {

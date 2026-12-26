@@ -21,7 +21,7 @@ Checked on an Osmo Pocket 4 Pro with a Xiaomi Mi Pad 6.
 | Drawn path traced along its line; Loop retraces it | Confirmed |
 | Top bar ISO, shutter and LUT name; clean view | Confirmed |
 | Special moves (60 animated tutorials with an app walkthrough) | Screens confirmed on a tablet; the moves have not all been filmed |
-| Practice mode: 60 moves on a pretend camera, scored | Screens confirmed on a tablet |
+| Practice mode: camera setup, real control layout, simulated gimbal, scored takes | Screens confirmed on a tablet; gimbal speeds are estimates |
 | Offline mode: tutorials, app guides, saved files | Confirmed |
 | Mode bar, photo type selector, side panels and icons | Confirmed on a tablet and a phone |
 | Adjustable joystick top speed | Screen confirmed; speeds above the default not measured |

@@ -35,7 +35,7 @@ public class GimbalBar extends View {
     }
 
     /** {@code min} and {@code max} are the degrees at the two ends. */
-    void configure(float min, float max, int kind, String low, String high) {
+    public void configure(float min, float max, int kind, String low, String high) {
         this.min = min;
         this.max = max;
         this.kind = kind;
@@ -44,7 +44,7 @@ public class GimbalBar extends View {
         invalidate();
     }
 
-    void setValue(float degrees) {
+    public void setValue(float degrees) {
         if (Float.isNaN(value)) {
             value = target = degrees;
             invalidate();

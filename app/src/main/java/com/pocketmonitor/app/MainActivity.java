@@ -208,6 +208,8 @@ public class MainActivity extends Activity
         android.view.ViewGroup window = (android.view.ViewGroup) gallerySheet.getParent();
         moves = new com.pocketmonitor.app.moves.MoveGuide(this, window, gallerySheet,
                 (FrameLayout) findViewById(R.id.live));
+        moves.gimbalSettings(() -> new int[] {CameraControls.stickSpeed(this), CameraControls.chosenFollow(),
+            CameraControls.chosenSpeed()});
         guides = new OfflineGuides(this, window, gallerySheet);
         findViewById(R.id.offlineMoves).setOnClickListener(v -> moves.open());
         findViewById(R.id.offlineGuides).setOnClickListener(v -> guides.open());
@@ -1433,14 +1435,19 @@ public class MainActivity extends Activity
         }
     }
 
-    /** Letterboxes the surface to the video's shape. */
+    /**
+     * Sizes the picture to the video's shape: it fills the screen, cropping whatever overhangs. An upright
+     * video stays whole, since filling a sideways screen with it would leave only a narrow band of it.
+     */
     private void fitVideo() {
         View parent = findViewById(R.id.live);
         if (videoWidth <= 0 || parent.getWidth() == 0) {
             return;
         }
-        float scale = Math.min((float) parent.getWidth() / videoWidth,
-                (float) parent.getHeight() / videoHeight);
+        float across = (float) parent.getWidth() / videoWidth;
+        float down = (float) parent.getHeight() / videoHeight;
+        boolean sameWay = (videoWidth >= videoHeight) == (parent.getWidth() >= parent.getHeight());
+        float scale = sameWay ? Math.max(across, down) : Math.min(across, down);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) surface.getLayoutParams();
         params.width = Math.round(videoWidth * scale);
         params.height = Math.round(videoHeight * scale);
