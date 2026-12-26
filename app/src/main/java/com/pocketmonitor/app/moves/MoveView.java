@@ -16,10 +16,15 @@ public final class MoveView extends View {
     private final boolean map;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
+    private final Path puff = new Path();
     private final Figure figure = new Figure();
     private final float density;
     private Move move;
     private double progress;
+    /** In practice, the operator's own camera, and the one the move asks for. */
+    private Move.Pose mine;
+    private Move.Pose wanted;
+    private boolean guide;
 
     public MoveView(Context context, boolean map) {
         super(context);
@@ -32,6 +37,17 @@ public final class MoveView extends View {
     void show(Move next, double at) {
         move = next;
         progress = at;
+        mine = wanted = null;
+        invalidate();
+    }
+
+    /** A practice moment: draws what {@code camera} sees, with {@code target} as the guide. */
+    void live(Move next, double at, Move.Pose camera, Move.Pose target, boolean guided) {
+        move = next;
+        progress = at;
+        mine = camera;
+        wanted = target;
+        guide = guided;
         invalidate();
     }
 
@@ -52,7 +68,7 @@ public final class MoveView extends View {
     private void drawPicture(Canvas canvas) {
         float width = getWidth();
         float height = getHeight();
-        Move.Pose pose = move.pose(progress);
+        Move.Pose pose = mine != null ? mine : move.pose(progress);
         Lens lens = new Lens(pose, width, height);
         float horizon = lens.horizon();
 
@@ -60,6 +76,8 @@ public final class MoveView extends View {
         canvas.save();
         canvas.rotate((float) pose.roll, width / 2, height / 2);
         float edge = Math.max(-2 * height, Math.min(3 * height, horizon));
+        // A shader takes its strength from the colour last used, so that is made solid again.
+        paint.setColor(0xFFFFFFFF);
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new LinearGradient(0, 0, 0, Math.max(1, edge), 0xFF27406B, 0xFF9CB7D8,
                 Shader.TileMode.CLAMP));
@@ -116,10 +134,43 @@ public final class MoveView extends View {
             paint.setColor((int) (255 * Math.min(1, pose.cover)) << 24 | 0x1A1210);
             canvas.drawRect(0, 0, width, height, paint);
         }
-        thirds(canvas, width, height);
-        if (width > 180 * density) {
-            readout(canvas, pose, width, height);
+        if (guide && wanted != null) {
+            outline(canvas, width, height);
         }
+        thirds(canvas, width, height);
+        if (mine == null && width > 180 * density) {
+            readout(canvas, pose, width, height);
+        } else if (mine != null && progress > 0) {
+            // How much of the take is done, along the top where no control covers it.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(ACCENT);
+            canvas.drawRect(0, 0, (float) (width * progress), 4 * density, paint);
+        }
+    }
+
+    /** Where the subject would sit in the picture if the camera were exactly on the move. */
+    private void outline(Canvas canvas, float width, float height) {
+        Lens lens = new Lens(wanted, width, height);
+        double[] foot = lens.view(wanted.subjectX, 0, wanted.subjectZ);
+        double[] head = lens.view(wanted.subjectX, 1.7 * wanted.size, wanted.subjectZ);
+        if (foot[2] < Lens.NEAR || head[2] < Lens.NEAR) {
+            return;
+        }
+        float[] low = lens.screen(foot);
+        float[] top = lens.screen(head);
+        float tall = Math.abs(low[1] - top[1]);
+        float middle = (low[0] + top[0]) / 2;
+        float half = Math.max(tall * 0.19f, 8 * density);
+        canvas.save();
+        canvas.rotate((float) wanted.roll, width / 2, height / 2);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2.5f * density);
+        paint.setColor(0xE6FFFFFF);
+        paint.setPathEffect(new DashPathEffect(new float[] {10 * density, 7 * density}, 0));
+        canvas.drawRoundRect(middle - half, Math.min(top[1], low[1]), middle + half, Math.max(top[1], low[1]),
+                12 * density, 12 * density, paint);
+        paint.setPathEffect(null);
+        canvas.restore();
     }
 
     /** Puffs far off, so they slide across as the camera turns. */
@@ -138,9 +189,16 @@ public final class MoveView extends View {
             if (Math.abs(at[0]) > 3 * getWidth()) {
                 continue;
             }
-            canvas.drawOval(at[0] - size, at[1] - size * 0.22f, at[0] + size, at[1] + size * 0.22f, paint);
-            canvas.drawCircle(at[0] - size * 0.25f, at[1] - size * 0.12f, size * 0.32f, paint);
-            canvas.drawCircle(at[0] + size * 0.25f, at[1] - size * 0.08f, size * 0.25f, paint);
+            // One outline, so the puffs do not show through each other.
+            shape.reset();
+            shape.addOval(at[0] - size, at[1] - size * 0.18f, at[0] + size, at[1] + size * 0.22f, Path.Direction.CW);
+            puff.reset();
+            puff.addCircle(at[0] - size * 0.22f, at[1] - size * 0.14f, size * 0.36f, Path.Direction.CW);
+            shape.op(puff, Path.Op.UNION);
+            puff.reset();
+            puff.addCircle(at[0] + size * 0.3f, at[1] - size * 0.06f, size * 0.26f, Path.Direction.CW);
+            shape.op(puff, Path.Op.UNION);
+            canvas.drawPath(shape, paint);
         }
     }
 
@@ -385,10 +443,11 @@ public final class MoveView extends View {
             maxX = Math.max(maxX, block[0] + block[2] / 2);
         }
         // Room for the caption above and for the names to the right of each dot.
-        float left = 28 * density;
-        float right = 76 * density;
-        float top = 40 * density;
-        float bottom = 22 * density;
+        boolean compact = mine != null;
+        float left = (compact ? 14 : 28) * density;
+        float right = (compact ? 44 : 76) * density;
+        float top = (compact ? 16 : 40) * density;
+        float bottom = (compact ? 16 : 22) * density;
         double scale = Math.min((getWidth() - left - right) / Math.max(3, maxX - minX),
                 (getHeight() - top - bottom) / Math.max(2, maxY - minY));
         double centreX = left + (getWidth() - left - right) / 2.0;
@@ -428,15 +487,26 @@ public final class MoveView extends View {
         route(canvas, place, 1, 0x80FFC83D, new DashPathEffect(new float[] {6 * density, 6 * density}, 0));
         route(canvas, place, progress, ACCENT, null);
 
-        arrows(canvas, place);
+        if (!compact) {
+            arrows(canvas, place);
+        }
 
-        double[] now = flat(move.pose(progress));
+        Move.Pose pose = compact ? mine : move.pose(progress);
+        if (compact && guide) {
+            double[] there = flat(wanted);
+            float[] spot = place.apply(there[0], there[1]);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3 * density);
+            paint.setColor(0xFF4CD964);
+            canvas.drawCircle(spot[0], spot[1], 11 * density, paint);
+        }
+        double[] now = flat(pose);
         float[] camera = place.apply(now[0], now[1]);
         float[] subject = place.apply(now[2], move.sideMap ? 0.0 : now[3]);
         float[] aim = move.sideMap ? place.apply(now[2], now[3]) : subject;
-        Move.Pose pose = move.pose(progress);
         // The way the lens points, as a wedge that narrows as it zooms.
-        float[] toward = move.sideMap ? aim : place.apply(pose.aimX, pose.aimZ);
+        float[] toward = move.sideMap ? compact ? place.apply(pose.aimZ, pose.aimY) : aim
+                : place.apply(pose.aimX, pose.aimZ);
         double angle = Math.atan2(toward[1] - camera[1], toward[0] - camera[0]);
         double half = Math.atan(0.5 / (0.7 * pose.zoom));
         float reach = (float) Math.max(40 * density, Math.hypot(toward[0] - camera[0], toward[1] - camera[1]));
@@ -473,8 +543,10 @@ public final class MoveView extends View {
 
         paint.setTextSize(11 * getResources().getDisplayMetrics().scaledDensity);
         paint.setColor(0xB3FFFFFF);
-        canvas.drawText(move.sideMap ? "From the side · squares are 1 m" : "From above · squares are 1 m",
-                10 * density, 18 * density, paint);
+        if (!compact) {
+            canvas.drawText(move.sideMap ? "From the side · squares are 1 m" : "From above · squares are 1 m",
+                    10 * density, 18 * density, paint);
+        }
         paint.setColor(0xFFFFFFFF);
         float[] named = move.sideMap ? place.apply(now[2], 1.7) : subject;
         canvas.drawText("Subject", named[0] + 14 * density, named[1] + 4 * density, paint);

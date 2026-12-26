@@ -520,7 +520,7 @@ public class MainActivity extends Activity
 
     private void handleBack() {
         if (moves != null && moves.isOpen()) {
-            moves.close();
+            moves.back();
         } else if (guides != null && guides.isOpen()) {
             guides.close();
         } else if (trackPanel != null && trackPanel.isOpen()) {

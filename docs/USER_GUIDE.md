@@ -35,8 +35,22 @@ the camera sees and where you move. **In the app** shows which buttons and stick
 - Drag across the shot to move through it by hand; tap it to enlarge it, and tap again to go back.
 - The arrows step back and forward, and **½ speed** slows the animation down.
 - **Read aloud** speaks each step with the phone's voice, in English.
-- **Mark learnt** ticks a move off. The buttons at the top list only Easy, Practice, Hand-held or still
+- **Mark learnt** ticks a move off. The buttons at the top list only Easy, Harder, Hand-held or still
   to learn moves.
+
+## Practice mode
+
+Open a move and tap **Practise it**. Nothing here touches the real camera.
+
+- **Walk** (left stick) moves you, **Aim** (right stick) turns the lens, **Raise** and **Lower** change the
+  height, and the buttons along the bottom zoom. Moves that lean also get **Lean** buttons.
+- Try the controls first, then tap **Record take**. It starts from the move's first position after 3 seconds.
+- With **Guide** on, the dashed outline shows where the subject belongs, the green ring on the map shows
+  where to be, and the text at the top says what to correct.
+- **Aim assist** keeps the subject framed so you can concentrate on your feet. It is on by default for moves
+  that follow or circle the subject.
+- After the take you get a score out of 100, stars and tips. **My replay** shows what you filmed; **Watch
+  demo** shows the move done properly. A three star take marks the move as learnt.
 
 ## Without the camera
 

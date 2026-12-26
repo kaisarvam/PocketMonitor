@@ -80,10 +80,12 @@ public final class MoveGuide {
     private String said = "";
     private final TextView heading;
     private final Button mark;
+    private final PracticeView practice;
+    private final Button practiceTab;
     private final List<TextView> groups = new ArrayList<>();
     private final Button[] filters = new Button[FILTERS.length];
     private int filter;
-    private static final String[] FILTERS = {"All", "Easy", "Practice", "Hand-held", "To learn"};
+    private static final String[] FILTERS = {"All", "Easy", "Harder", "Hand-held", "To learn"};
     /** True while the shot fills the space of the map and the words. */
     private boolean large;
     private final List<View> besideShot = new ArrayList<>();
@@ -194,6 +196,12 @@ public final class MoveGuide {
             tab.setBackgroundResource(R.drawable.bg_segment);
             tabs.addView(tab, new LinearLayout.LayoutParams(0, dp(phone() ? 30 : 38), 1));
         }
+        practiceTab = button("Practice", R.drawable.ic_gimbal, v -> practise());
+        // Solid and bright: it opens a screen of its own, unlike the two views beside it.
+        practiceTab.setBackgroundResource(R.drawable.bg_go);
+        practiceTab.setTextColor(0xFF14151A);
+        practiceTab.setMaxLines(1);
+        tabs.addView(practiceTab, new LinearLayout.LayoutParams(0, dp(phone() ? 30 : 38), 1));
         middle.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
 
         shotViews = box(LinearLayout.VERTICAL);
@@ -293,12 +301,54 @@ public final class MoveGuide {
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         card.topMargin = dp(60);
         live.addView(reminder, card);
+        practice = new PracticeView(activity, this::practised, step -> {
+            if (speaking) {
+                voice.say(step);
+            }
+        }, this::resume);
+        screen.addView(practice, new FrameLayout.LayoutParams(-1, -1));
         Screen.runToEdge(screen, column, names);
         int index = root.indexOfChild(below);
         root.addView(screen, index < 0 ? root.getChildCount() : index, new FrameLayout.LayoutParams(-1, -1));
         showVoice();
         showLearnt();
         filter(0);
+    }
+
+    /** Opens the pretend camera for the move shown; the tutorial waits behind it. */
+    private void practise() {
+        screen.removeCallbacks(frame);
+        voice.stop();
+        practice.open(move);
+    }
+
+    private void resume() {
+        voice.stop();
+        said = "";
+        showLearnt();
+        ticked = SystemClock.uptimeMillis();
+        run();
+    }
+
+    /** Keeps the best score of each move; a three star take counts the move as learnt. */
+    private void practised(Move done, Practice.Result result) {
+        if (result.score > saved.getInt("best:" + done.name, -1)) {
+            saved.edit().putInt("best:" + done.name, result.score).apply();
+        }
+        if (result.stars == 3 && learnt.add(done.name)) {
+            saved.edit().putStringSet("learnt", new java.util.HashSet<>(learnt)).apply();
+            showLearnt();
+            filter(filter);
+        }
+    }
+
+    /** Back one screen: from practice to the tutorial, from the tutorial to the app. */
+    public void back() {
+        if (practice.isOpen()) {
+            practice.close();
+        } else {
+            close();
+        }
     }
 
     private void showVoice() {
@@ -313,6 +363,8 @@ public final class MoveGuide {
         }
         Icons.set(heading, R.drawable.ic_moves, "Special moves \u00b7 " + learnt.size() + " of " + Moves.ALL.length
                 + " learnt");
+        int best = saved.getInt("best:" + move.name, -1);
+        Icons.set(practiceTab, R.drawable.ic_gimbal, best < 0 ? "Practise it" : "Practise \u00b7 " + best);
         boolean known = learnt.contains(move.name);
         mark.setText(known ? "\u2713 Learnt" : "Mark learnt");
         mark.setActivated(known);
@@ -386,6 +438,7 @@ public final class MoveGuide {
 
     /** Stops reading aloud, for when the app leaves the screen. */
     public void hush() {
+        practice.pause();
         voice.stop();
     }
 
@@ -407,6 +460,7 @@ public final class MoveGuide {
 
     public void close() {
         screen.setVisibility(View.GONE);
+        practice.close();
         screen.removeCallbacks(frame);
         voice.stop();
     }
@@ -507,7 +561,7 @@ public final class MoveGuide {
 
     private void tick() {
         boolean full = isOpen();
-        if (!full && reminder.getVisibility() != View.VISIBLE) {
+        if (practice.isOpen() || !full && reminder.getVisibility() != View.VISIBLE) {
             return;
         }
         long now = SystemClock.uptimeMillis();

@@ -2,6 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [2.3] - 2026-12-26
+
+### Added
+- Practice mode for all 60 moves: walk, raise, aim and zoom a pretend camera around a demo subject
+- Live advice, a dashed outline of where the subject should be, and your position on the route map
+- A scored take out of 100 with up to three stars and tips; replay your take or watch it done properly
+- Aim assist for moves that follow or circle the subject
+
+### Changed
+- The "Practice" list filter is now called "Harder"
+
+### Fixed
+- The sky could be drawn dim at the start of a move
+
 ## [2.2] - 2026-12-26
 
 ### Added

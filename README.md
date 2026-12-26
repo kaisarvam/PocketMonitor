@@ -25,6 +25,13 @@ a photo editor and colour grading with LUTs. Written in plain Java.
 
 > This is an independent project. It is not affiliated with or endorsed by DJI.
 
+## New in 2.3
+
+- **Practice mode:** rehearse any of the 60 moves on screen. Walk, aim and zoom a pretend camera around a
+  demo subject, follow the live advice, and get a score with tips.
+
+<img src="docs/screenshots/practice.jpg" alt="Practice mode" width="100%">
+
 ## New in 2.2
 
 - **Better tutorials:** a new animated character, richer scenes and clearer route maps.
